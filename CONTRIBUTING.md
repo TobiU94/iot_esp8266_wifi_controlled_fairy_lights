@@ -1,10 +1,10 @@
 # Contributing to iot_esp8266_wifi_controlled_fairy_lights
 
 Thanks for contributing. This guide explains how work moves from an idea to
-`develop` and then to a firmware release. Once the
-[project constitution](.specify/memory/constitution.md) is ratified, its rules
-are binding. If this guide and the constitution disagree, the constitution
-wins; please open a pull request that fixes this guide.
+`develop` and then to a firmware release. The rules themselves are set by the
+[project constitution](.specify/memory/constitution.md), and they are binding.
+If this guide and the constitution disagree, the constitution wins; please
+open a pull request that fixes this guide.
 
 ## Branching model: GitFlow with short-lived branches
 
