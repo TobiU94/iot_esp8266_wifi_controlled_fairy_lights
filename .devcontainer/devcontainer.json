@@ -3,10 +3,24 @@
     "build": {
         "dockerfile": "Dockerfile"
     },
+    "features": {
+        // Node.js is required by the Claude Code CLI
+        "ghcr.io/devcontainers/features/node:1": {},
+        "ghcr.io/anthropics/devcontainer-features/claude-code:1": {}
+    },
+    "mounts": [
+        // Persist Claude Code login and settings across container rebuilds
+        "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume"
+    ],
+    "containerEnv": {
+        "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+    },
+    "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude && git config --global --add safe.directory ${containerWorkspaceFolder}",
     "customizations": {
         "vscode": {
             "extensions": [
-                "platformio.platformio-ide"
+                "platformio.platformio-ide",
+                "anthropic.claude-code"
             ]
         }
     },
