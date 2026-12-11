@@ -34,12 +34,12 @@ By default, any PR merged to `main` without special tags will trigger a **`PATCH
 | **MINOR** | `#minor` | `feat: add support for MQTT telemetry #minor` | `0.2.0` |
 | **MAJOR** | `#major` | `refactor!: rewrite REST API structure #major` | `1.0.0` |
 
-> 💡 **Tip:** When creating a Pull Request from `development` into `main`, add the hashtag (`#minor` or `#major`) directly to the **PR Title** or the final **Squash & Merge commit description**.
+> 💡 **Tip:** When creating a Pull Request from `develop` into `main`, add the hashtag (`#minor` or `#major`) directly to the **PR Title** or the final **Squash & Merge commit description**.
 
 ---
 
 ### Branch & Versioning Flow
 
 * **Feature Branches (`feature/*`):** Continuous integration builds binaries tagged with a `-dev.<run_number>` suffix (e.g., `0.1.1-dev.42`) for testing. No official release is created.
-* **Development Branch (`development`):** Consolidates features and tests integration before tagging.
+* **Development Branch (`develop`):** Consolidates features and tests integration before tagging.
 * **Main Branch (`main`):** Official releases only. Merges to `main` auto-generate the official Git Tag (e.g., `v0.1.1`), `version.txt`, and GitHub Release assets.
