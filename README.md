@@ -40,6 +40,6 @@ By default, any PR merged to `main` without special tags will trigger a **`PATCH
 
 ### Branch & Versioning Flow
 
-* **Feature Branches (`feature/*`):** Continuous integration builds binaries tagged with a `-dev.<run_number>` suffix (e.g., `0.1.1-dev.42`) for testing. No official release is created.
+* **Feature Branches (`feature/*`):** Once a pull request is open (a draft is enough), continuous integration tests the branch and builds binaries tagged with a `-dev.<run_number>` suffix (e.g., `0.1.1-dev.42`) for testing. No official release is created.
 * **Development Branch (`develop`):** Consolidates features and tests integration before tagging.
 * **Main Branch (`main`):** Official releases only. Merges to `main` auto-generate the official Git Tag (e.g., `v0.1.1`), `version.txt`, and GitHub Release assets.
