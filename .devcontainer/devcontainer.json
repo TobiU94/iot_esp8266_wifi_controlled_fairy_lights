@@ -1,7 +1,9 @@
 {
     "name": "ESP8266 PlatformIO Dev",
     "build": {
-        "dockerfile": "Dockerfile"
+        "dockerfile": "Dockerfile",
+        // Repo root as context so the Dockerfile can read pyproject.toml / uv.lock
+        "context": ".."
     },
     "features": {
         // Node.js is required by the Claude Code CLI
@@ -16,12 +18,18 @@
         "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
     },
     "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude && git config --global --add safe.directory ${containerWorkspaceFolder}",
+    // Re-sync in case uv.lock changed since the image was built
+    "postStartCommand": "uv sync --frozen",
     "customizations": {
         "vscode": {
             "extensions": [
                 "platformio.platformio-ide",
                 "anthropic.claude-code"
-            ]
+            ],
+            "settings": {
+                // Use the uv-managed PlatformIO in /opt/venv instead of the extension's own copy
+                "platformio-ide.useBuiltinPIOCore": false
+            }
         }
     },
     "remoteUser": "vscode"
