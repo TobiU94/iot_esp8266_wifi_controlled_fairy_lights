@@ -40,10 +40,11 @@ jobs:
           echo "Calculated Version: ${VERSION}"
 
 
-      - uses: actions/setup-python@v5
+      # uv installs the Python version from .python-version
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.10"
-          cache: "pip"
+          version: "0.13.10"
+          enable-cache: true
 
       - name: Cache PlatformIO
         uses: actions/cache@v4
@@ -55,18 +56,18 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pio-
       
-      - name: Install PlatformIO
-        run: pip install platformio
+      - name: Install Python dependencies (PlatformIO)
+        run: uv sync --frozen
 
       - name: Run native tests
-        run: pio test -e native
+        run: uv run --frozen pio test -e native
 
       - name: Build ESP8266 firmware
         env:
           FIRMWARE_VERSION: ${{ env.FIRMWARE_VERSION }}
           GIT_COMMIT_HASH: ${{ env.GIT_COMMIT_HASH }}
           BUILD_TIMESTAMP: ${{ env.BUILD_TIMESTAMP }}
-        run: pio run -e nodemcuv2-release
+        run: uv run --frozen pio run -e nodemcuv2-release
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
