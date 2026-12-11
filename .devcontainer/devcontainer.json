@@ -8,16 +8,20 @@
     "features": {
         // Node.js is required by the Claude Code CLI
         "ghcr.io/devcontainers/features/node:1": {},
-        "ghcr.io/anthropics/devcontainer-features/claude-code:1": {}
+        "ghcr.io/anthropics/devcontainer-features/claude-code:1": {},
+        // GitHub CLI for pull requests, CI runs and releases (see CONTRIBUTING.md)
+        "ghcr.io/devcontainers/features/github-cli:1": {}
     },
     "mounts": [
         // Persist Claude Code login and settings across container rebuilds
-        "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume"
+        "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume",
+        // Persist GitHub CLI login across container rebuilds
+        "source=gh-config-${devcontainerId},target=/home/vscode/.config/gh,type=volume"
     ],
     "containerEnv": {
         "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
     },
-    "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude && git config --global --add safe.directory ${containerWorkspaceFolder}",
+    "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude /home/vscode/.config/gh && git config --global --add safe.directory ${containerWorkspaceFolder}",
     // Re-sync in case uv.lock changed since the image was built
     "postStartCommand": "uv sync --frozen",
     "customizations": {
