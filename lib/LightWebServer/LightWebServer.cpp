@@ -45,17 +45,22 @@ void LightWebServer::begin()
                 "  \"updateAvailable\": %s\n"
                 "}";
 
-            // 2. Compute exact stack buffer required dynamically based on runtime string lengths
-            //    Template size minus 7 specifier chars ("%s", "%s", "%s") + 5 ("false") + null terminator
-            const size_t bufferSize = sizeof(jsonFormat) - 7 + status.currentVersion.length() + status.availableVersion.length() + 5 // Max length of boolean string ("false")
-                                      + 1;                                                                                           // Null terminator
+            // 2. Fixed-size stack buffer. It used to be sized by the length of the
+            //    remote version.txt, so a long response could overflow the stack.
+            //    Esp8266VersionSource now reads at most 64 bytes of it, and the
+            //    running version comes from the build, so this is plenty.
+            char jsonBuffer[256];
 
-            char jsonBuffer[bufferSize];
+            const int length = snprintf(jsonBuffer, sizeof(jsonBuffer), jsonFormat,
+                                        status.currentVersion.c_str(),
+                                        status.availableVersion.c_str(),
+                                        status.updateAvailable ? "true" : "false");
 
-            snprintf(jsonBuffer, sizeof(jsonBuffer), jsonFormat,
-                     status.currentVersion.c_str(),
-                     status.availableVersion.c_str(),
-                     status.updateAvailable ? "true" : "false");
+            if (length < 0 || static_cast<size_t>(length) >= sizeof(jsonBuffer))
+            {
+                _server.send(HTTP_CODE_INTERNAL_SERVER_ERROR, "text/plain", "Firmware status does not fit the response buffer");
+                return;
+            }
 
             _server.send(HTTP_CODE_OK, "application/json", jsonBuffer); });
 
