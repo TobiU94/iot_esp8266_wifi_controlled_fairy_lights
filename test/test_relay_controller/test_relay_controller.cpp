@@ -1,51 +1,112 @@
-#include <unity.h>
+#include <gmock/gmock.h>
+
 #include "RelayController.h"
 #include "../mocks/MockHal.h"
 
-void test_begin_configures_pin_as_output_and_turns_off()
+#include <string>
+
+using ::testing::InSequence;
+using ::testing::StrictMock;
+using ::testing::TestParamInfo;
+using ::testing::TestWithParam;
+using ::testing::Values;
+
+namespace
 {
-    MockHal hal;
-    RelayController relay(hal, 5); // 5 corresponds to D1 on ESP8266
+    constexpr uint8_t RELAY_PIN = 5; // 5 corresponds to D1 on ESP8266
+
+    // Every test gets a fresh hal and relay. The hal is only injected into
+    // the relay; the relay does not own it.
+    class RelayControllerTest : public ::testing::Test
+    {
+    protected:
+        StrictMock<MockHal> hal;
+        RelayController relay{hal, RELAY_PIN};
+    };
+
+    // Same as RelayControllerTest, but the relay is wired to the pin given
+    // as the test parameter.
+    class RelayPinTest : public TestWithParam<uint8_t>
+    {
+    protected:
+        StrictMock<MockHal> hal;
+        RelayController relay{hal, GetParam()};
+    };
+
+    std::string PinName(const TestParamInfo<uint8_t> &info)
+    {
+        return "pin_" + std::to_string(info.param);
+    }
+}
+
+// R1
+TEST_F(RelayControllerTest, BeginConfiguresPinAsOutputAndTurnsOff)
+{
+    {
+        InSequence seq;
+        EXPECT_CALL(hal, pinMode(RELAY_PIN, IHal::PIN_OUTPUT));
+        EXPECT_CALL(hal, digitalWrite(RELAY_PIN, IHal::PIN_LOW)); // begin() -> turnOff()
+    }
 
     relay.begin();
 
-    TEST_ASSERT_EQUAL(5, hal.lastPin); // hal is autonomous; it is only dependency injected into relay, but relay does not own it
-    TEST_ASSERT_EQUAL(IHal::PIN_OUTPUT, hal.lastMode);
-    TEST_ASSERT_EQUAL(IHal::PIN_LOW, hal.lastValue); // pinMode expected to go low via begin() -> turnOff() sequence
-    TEST_ASSERT_FALSE(relay.isOn());                 // pinMode should be off (see above)
+    EXPECT_FALSE(relay.isOn());
 }
 
-void test_turnOn_writes_high()
+// R2
+TEST_F(RelayControllerTest, TurnOnWritesHigh)
 {
-    MockHal hal;
-    RelayController relay(hal, 5);
+    {
+        InSequence seq;
+        EXPECT_CALL(hal, pinMode(RELAY_PIN, IHal::PIN_OUTPUT));
+        EXPECT_CALL(hal, digitalWrite(RELAY_PIN, IHal::PIN_LOW));
+        EXPECT_CALL(hal, digitalWrite(RELAY_PIN, IHal::PIN_HIGH));
+    }
 
     relay.begin();
     relay.turnOn();
 
-    TEST_ASSERT_EQUAL(IHal::PIN_HIGH, hal.lastValue);
-    TEST_ASSERT_TRUE(relay.isOn());
+    EXPECT_TRUE(relay.isOn());
 }
 
-void test_turnOff_writes_low()
+// R3
+TEST_F(RelayControllerTest, TurnOffWritesLow)
 {
-    MockHal hal;
-    RelayController relay(hal, 5);
+    {
+        InSequence seq;
+        EXPECT_CALL(hal, pinMode(RELAY_PIN, IHal::PIN_OUTPUT));
+        EXPECT_CALL(hal, digitalWrite(RELAY_PIN, IHal::PIN_LOW));
+        EXPECT_CALL(hal, digitalWrite(RELAY_PIN, IHal::PIN_HIGH));
+        EXPECT_CALL(hal, digitalWrite(RELAY_PIN, IHal::PIN_LOW));
+    }
 
     relay.begin();
     relay.turnOn();
     relay.turnOff();
 
-    TEST_ASSERT_EQUAL(IHal::PIN_LOW, hal.lastValue);
-    TEST_ASSERT_FALSE(relay.isOn());
+    EXPECT_FALSE(relay.isOn());
 }
 
-int main(int, char **)
+// New in PR 2 (boundary of R1-R3): every write goes to the pin the relay was
+// constructed with, not to a fixed pin.
+TEST_P(RelayPinTest, WritesToGivenPin)
 {
-    UNITY_BEGIN();
-    RUN_TEST(test_begin_configures_pin_as_output_and_turns_off);
-    RUN_TEST(test_turnOn_writes_high);
-    RUN_TEST(test_turnOff_writes_low);
+    const uint8_t pin = GetParam();
+    {
+        InSequence seq;
+        EXPECT_CALL(hal, pinMode(pin, IHal::PIN_OUTPUT));
+        EXPECT_CALL(hal, digitalWrite(pin, IHal::PIN_LOW)); // begin() -> turnOff()
+        EXPECT_CALL(hal, digitalWrite(pin, IHal::PIN_HIGH));
+        EXPECT_CALL(hal, digitalWrite(pin, IHal::PIN_LOW));
+    }
 
-    return UNITY_END();
+    relay.begin();
+    relay.turnOn();
+    relay.turnOff();
 }
+
+INSTANTIATE_TEST_SUITE_P(
+    Pins,
+    RelayPinTest,
+    Values<uint8_t>(0, 5, 16), // 0 = D3, 5 = D1 (the lamp's relay), 16 = D0 on a NodeMCU
+    PinName);

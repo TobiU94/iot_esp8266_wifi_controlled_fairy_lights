@@ -1,14 +1,45 @@
 {
     "name": "ESP8266 PlatformIO Dev",
     "build": {
-        "dockerfile": "Dockerfile"
+        "dockerfile": "Dockerfile",
+        // Repo root as context so the Dockerfile can read pyproject.toml / uv.lock
+        "context": ".."
     },
+    "features": {
+        // Node.js is required by the Claude Code CLI
+        "ghcr.io/devcontainers/features/node:2": {},
+        "ghcr.io/anthropics/devcontainer-features/claude-code:1": {},
+        // GitHub CLI for pull requests, CI runs and releases (see CONTRIBUTING.md)
+        "ghcr.io/devcontainers/features/github-cli:1": {}
+    },
+    "mounts": [
+        // Persist Claude Code login and settings across container rebuilds
+        "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume",
+        // Persist GitHub CLI login across container rebuilds
+        "source=gh-config-${devcontainerId},target=/home/vscode/.config/gh,type=volume"
+    ],
+    "containerEnv": {
+        "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+    },
+    "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude /home/vscode/.config/gh && git config --global --add safe.directory ${containerWorkspaceFolder} && git config core.hooksPath .githooks",
+    // Re-sync in case uv.lock changed since the image was built
+    "postStartCommand": "uv sync --frozen",
     "customizations": {
         "vscode": {
             "extensions": [
-                "platformio.platformio-ide"
-            ]
+                "platformio.platformio-ide",
+                "anthropic.claude-code"
+            ],
+            "settings": {
+                // Use the uv-managed PlatformIO in /opt/venv instead of the extension's own copy
+                "platformio-ide.useBuiltinPIOCore": false
+            }
         }
     },
-    "remoteUser": "vscode"
+    "remoteUser": "vscode",
+    // Allow opening USB serial adapters (/dev/ttyUSB*, major 188) passed
+    // through from the host, for flashing and the serial monitor. The device
+    // node itself must still be created after each start, e.g.
+    // sudo mknod /dev/ttyUSB0 c 188 0 && sudo chgrp dialout /dev/ttyUSB0 && sudo chmod 660 /dev/ttyUSB0
+    "runArgs": ["--device-cgroup-rule=c 188:* rmw"]
 }
