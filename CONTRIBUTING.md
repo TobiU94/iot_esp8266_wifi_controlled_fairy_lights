@@ -103,8 +103,9 @@ git merge origin/develop      # or: git rebase origin/develop, if the branch is 
 These are the checks CI runs:
 
 ```bash
-pio test -e native            # host-side tests
-pio run -e nodemcuv2-release  # ESP8266 firmware build
+pio test -e native                        # host-side tests
+pio run -e nodemcuv2-release              # ESP8266 firmware build
+sh scripts/test-check-release-version.sh  # tests of the release version checks
 ```
 
 Outside the dev container, prefix the commands with `uv run` so the
@@ -196,6 +197,35 @@ or `#major` in the pull request title or merge commit message to bump more.
 - **Hotfix:** branch `hotfix/<short-name>` from `main`. Merge the fix into
   `main` by PR (CI tags and publishes it), and then merge `main` back into
   `develop` by PR so the fix isn't lost.
+
+CI calculates the version once and uses it for the firmware, the tag and
+`version.txt`. [scripts/check-release-version.sh](scripts/check-release-version.sh)
+stops the release if the version is empty or malformed, if its tag already
+exists, or if the firmware image, the tag and `version.txt` don't match. A
+mismatch would make every lamp reinstall the release at each update check.
+Release runs on `main` run one after another; if several merges queue up, a
+newer waiting run replaces an older one, and the newer commit contains the
+older changes.
+
+### Recovering a failed release
+
+Re-running a release job only helps if the job failed **before** the "Create
+Git Tag" step. After the tag is pushed, the tag action finds no new commits,
+calculates no version, and the re-run stops at "Check firmware version" with
+"the version is empty" (or "the tag ... already exists").
+
+If a release job failed after its tag was pushed and no GitHub Release
+exists for that tag:
+
+1. Find the cause in the job log and fix it on `develop` if it's in the
+   repository.
+2. Delete the orphaned tag: `git push origin --delete vX.Y.Z` (and
+   `git tag -d vX.Y.Z` locally).
+3. Re-run the job, or merge the fix into `main`. CI calculates the version
+   again and publishes it.
+
+Never publish a release or upload `version.txt` by hand: the checks above
+only run in CI.
 
 ## Dependency updates (Dependabot)
 
