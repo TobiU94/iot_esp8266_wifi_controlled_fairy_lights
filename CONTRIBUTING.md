@@ -120,6 +120,12 @@ git push -u origin feature/001-mqtt-telemetry
 gh pr create --base develop
 ```
 
+CI runs on pull requests, not on pushes to work branches. For early feedback
+while the work is unfinished, open the pull request as a draft
+(`gh pr create --base develop --draft`). Before merging, the branch must be up
+to date with `develop`; use "Update branch" on the pull request or merge
+`origin/develop` locally, and CI runs again.
+
 In the description, keep the four kinds of evidence separate and say honestly
 what was **not** run:
 
@@ -177,6 +183,7 @@ branch protection for `develop` and `main`:
 - Require a pull request before merging.
 - Block force pushes and branch deletion.
 - Require the `CI / test-and-build` status check to pass.
+- Require branches to be up to date before merging.
 - Automatically delete head branches after merge.
 
 ## Dev environment

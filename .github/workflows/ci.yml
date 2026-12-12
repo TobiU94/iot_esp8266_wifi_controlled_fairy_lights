@@ -1,8 +1,10 @@
 name: CI
 
 on:
+  # Work branches are checked through their pull request (open a draft PR for
+  # early feedback); pushes run only on the long-lived branches.
   push:
-    branches: ["main", "develop", "feature/**", "release/**", "hotfix/**"]
+    branches: ["main", "develop"]
   pull_request:
     branches: ["main", "develop"]
 
