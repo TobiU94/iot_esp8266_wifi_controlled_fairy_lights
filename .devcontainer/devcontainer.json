@@ -7,7 +7,7 @@
     },
     "features": {
         // Node.js is required by the Claude Code CLI
-        "ghcr.io/devcontainers/features/node:1": {},
+        "ghcr.io/devcontainers/features/node:2": {},
         "ghcr.io/anthropics/devcontainer-features/claude-code:1": {},
         // GitHub CLI for pull requests, CI runs and releases (see CONTRIBUTING.md)
         "ghcr.io/devcontainers/features/github-cli:1": {}
