@@ -54,8 +54,8 @@ tests (constitution Principle I):
 - **Relay state:** it is the *commanded* state (there is no feedback). Never
   present it as measured.
 - **Wi-Fi credentials:** they live in the device's flash, set through the
-  WiFiManager portal (`FairyLight-Setup`). `include/secrets.h` is gitignored
-  and not used by the code; never commit it or any other secret.
+  WiFiManager portal (`FairyLight-Setup`). Never commit them or any other
+  secret.
 - **`loop()` must not block:** HTTP, mDNS and Wi-Fi share it. Use `IClock`
   with overflow-safe interval arithmetic, not `delay()`.
 
