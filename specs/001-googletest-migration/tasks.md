@@ -175,7 +175,7 @@ request.
   - `actionlint` must pass.
 
   Record the results as firmware build evidence in `specs/001-googletest-migration/evidence.md` and commit it as `docs: record firmware build evidence for 001 PR 1`.
-- [ ] T023 Prepare and open PR 1:
+- [X] T023 Prepare and open PR 1:
   1. `git fetch origin`. If `origin/develop` has new commits, `git merge origin/develop` and rerun `pio test -e native` (17/17).
   2. `git push -u origin feature/001-googletest-migration` and `gh pr create --base develop --title "test: migrate native tests to GoogleTest/GoogleMock"`.
 

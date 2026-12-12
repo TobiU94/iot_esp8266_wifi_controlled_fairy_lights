@@ -169,6 +169,13 @@ enumerator. `FakeClock::millis()` is `const override`. The old counter and
 - No `firmware.bin` hash comparison: the binary embeds its build time and is
   not reproducible (research.md R8).
 
+### CI (PR #49)
+
+- `test-and-build` **passed** in 51 s on commit `2950ab1`
+  (run 48921302696). CI installed `google/googletest @ 1.17.0`, the native
+  tests gave **17 test cases: 17 succeeded in 13.2 s**, and the
+  `nodemcuv2-release` build succeeded.
+
 ### Board upload: not run
 
 ### On-device: not run
