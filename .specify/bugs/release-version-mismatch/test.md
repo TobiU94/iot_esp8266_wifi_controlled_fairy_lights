@@ -106,14 +106,17 @@ nodemcuv2-release  SUCCESS   00:00:12.311
   hint. A one-line assertion on the message (for example `grep -q 'nothing to release'`
   on the output for `format release ""`) would close it. This command doesn't change
   source, so it's left as a follow-up for this PR.
+  **Closed (2026-12-12)** by the follow-up commit "test: pin the message for an empty
+  release version": two `expect_message` cases check for "nothing to release" (release
+  and dev). The suite now has 52 cases and all pass. With the empty-check mutation
+  applied again, 2 of 52 fail (exit 1), so 7 of 7 mutations are caught.
 - **The actions can change under us.** A Dependabot bump of `mathieudutour/github-tag-action`
   or `softprops/action-gh-release` may change outputs. The check steps turn such a change
   into a red job, and CONTRIBUTING.md asks reviewers to recheck release-only actions.
 
 ## Recommendation
 
-Ready to merge into `develop` once the small test-gap follow-up is in (optional, but
-cheap). Keep the bug open until the **next release on `main`** completes the
+Ready to merge into `develop` (the test-gap follow-up is in). Keep the bug open until the **next release on `main`** completes the
 verification:
 - In the job log: "Check firmware version", "Check version in firmware image" and
   "Verify release files" print `OK`, and "Create Git Tag" pushes `v<version>`.
