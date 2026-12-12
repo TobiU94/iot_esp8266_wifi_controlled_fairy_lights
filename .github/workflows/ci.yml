@@ -11,6 +11,18 @@ on:
 permissions:
   contents: write
 
+# Releases (pushes to main) run one after another, so each one calculates its
+# version only after the previous one has pushed its tag. A newer pending run
+# replaces an older pending one; it contains the older commits. Every other
+# run gets its own group, so it runs as before.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && 'release-main' || format('run-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+env:
+  # True only for a push to main, the one event that tags and publishes.
+  IS_RELEASE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
@@ -50,6 +62,19 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Calculated Version: ${VERSION}"
 
+      # 3. The version is calculated once and used for the firmware, the tag
+      #    and version.txt. Check it before anything is built or tagged.
+      - name: Test release version checks
+        run: sh scripts/test-check-release-version.sh
+
+      - name: Check firmware version
+        run: |
+          if [ "$IS_RELEASE" = "true" ]; then
+            sh scripts/check-release-version.sh format release "$FIRMWARE_VERSION"
+            sh scripts/check-release-version.sh tag-unused "$FIRMWARE_VERSION"
+          else
+            sh scripts/check-release-version.sh format dev "$FIRMWARE_VERSION"
+          fi
 
       # uv installs the Python version from .python-version
       - uses: astral-sh/setup-uv@v10.4.2
@@ -80,6 +105,9 @@ jobs:
           BUILD_TIMESTAMP: ${{ env.BUILD_TIMESTAMP }}
         run: uv run --frozen pio run -e nodemcuv2-release
 
+      - name: Check version in firmware image
+        run: sh scripts/check-release-version.sh in-binary "$FIRMWARE_VERSION" .pio/build/nodemcuv2-release/firmware.bin
+
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v7
         with:
@@ -89,18 +117,29 @@ jobs:
 
       # --- Publishing and over-the-air (OTA) firmware upgrades ---
 
-      # 4. Push official tag when merged to main
+      # 4. Push official tag when merged to main. custom_tag reuses the version
+      #    calculated in step 1 instead of calculating it a second time, so the
+      #    tag can't differ from the version in the firmware. The action still
+      #    adds the "v" prefix and generates the changelog.
       - name: Create Git Tag
         id: create_tag
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: mathieudutour/github-tag-action@v7
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          default_bump: patch
+          custom_tag: ${{ env.FIRMWARE_VERSION }}
 
       - name: Create version file
         if:  github.ref == 'refs/heads/main' && github.event_name == 'push'
-        run: echo "${{ steps.create_tag.outputs.new_version }}" > version.txt
+        run: printf '%s\n' "$FIRMWARE_VERSION" > version.txt
+
+      # Last check before lamps can see the release: version.txt and the tag
+      # must match the version compiled into firmware.bin.
+      - name: Verify release files
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          NEW_TAG: ${{ steps.create_tag.outputs.new_tag }}
+        run: sh scripts/check-release-version.sh release-files "$FIRMWARE_VERSION" version.txt "$NEW_TAG"
 
       - name: Publish firmware to Github Releases
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
