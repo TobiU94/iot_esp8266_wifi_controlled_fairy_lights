@@ -5,6 +5,77 @@
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecure.h>
 
+#include "ReleaseVersion.h"
+
+namespace
+{
+    // At most this many bytes of version.txt are read; a longer body is cut
+    // off here instead of being buffered whole (the lamp has only a few dozen
+    // KB of free heap). It must stay larger than ReleaseVersion::MAX_LENGTH:
+    // then a cut-off body is always too long for a release version, and the
+    // core rejects it as invalid instead of reading a valid-looking prefix.
+    constexpr size_t MAX_RESPONSE_BYTES = 64;
+    static_assert(MAX_RESPONSE_BYTES > ReleaseVersion::MAX_LENGTH,
+                  "a cut-off version.txt must never fit a release version");
+
+    // A Print target for HTTPClient::writeToPrint() that keeps the first
+    // MAX_RESPONSE_BYTES bytes. Once full, it reports that it can never take
+    // more (no output timeout), so the core's stream copy stops reading.
+    class BoundedBody : public Print
+    {
+    public:
+        size_t write(uint8_t c) override
+        {
+            return write(&c, 1);
+        }
+
+        size_t write(const uint8_t *buffer, size_t size) override
+        {
+            const size_t room = MAX_RESPONSE_BYTES - _length;
+            const size_t count = size < room ? size : room;
+            memcpy(_data + _length, buffer, count);
+            _length += count;
+            return count;
+        }
+
+        int availableForWrite() override
+        {
+            return static_cast<int>(MAX_RESPONSE_BYTES - _length);
+        }
+
+        bool outputCanTimeout() override
+        {
+            return false;
+        }
+
+        bool isFull() const
+        {
+            return _length == MAX_RESPONSE_BYTES;
+        }
+
+        // The body with leading and trailing whitespace removed (CI writes
+        // version.txt with echo, which adds a newline).
+        std::string trimmed() const
+        {
+            size_t begin = 0;
+            size_t end = _length;
+            while (begin < end && isspace(static_cast<unsigned char>(_data[begin])))
+            {
+                ++begin;
+            }
+            while (end > begin && isspace(static_cast<unsigned char>(_data[end - 1])))
+            {
+                --end;
+            }
+            return std::string(_data + begin, end - begin);
+        }
+
+    private:
+        char _data[MAX_RESPONSE_BYTES];
+        size_t _length = 0;
+    };
+}
+
 Esp8266VersionSource::Esp8266VersionSource(const char *versionUrl)
     : _versionUrl(versionUrl) {};
 
@@ -27,11 +98,19 @@ bool Esp8266VersionSource::fetchAvailableVersion(std::string &availableVersion)
         return false;
     }
 
-    String response = http.getString();
-    response.trim();
-
-    availableVersion = response.c_str();
-
+    BoundedBody body;
+    const int bytesRead = http.writeToPrint(&body);
     http.end();
+
+    // A full buffer means the body was at least MAX_RESPONSE_BYTES long. The
+    // copy then reports an error because it stopped early; that is expected,
+    // and the cut-off body is passed on for the core to reject.
+    if (bytesRead < 0 && !body.isFull())
+    {
+        Serial.printf("Version response read failed: %s\n", HTTPClient::errorToString(bytesRead).c_str());
+        return false;
+    }
+
+    availableVersion = body.trimmed();
     return true;
 }

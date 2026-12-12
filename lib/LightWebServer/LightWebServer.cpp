@@ -3,6 +3,7 @@
 #include "LightWebServer.h"
 #include "RelayController.h"
 #include "OtaUpdater.h"
+#include "ReleaseVersion.h"
 #include "ota_config.h"
 #include "BuildInfo.h"
 
@@ -37,25 +38,42 @@ void LightWebServer::begin()
                 return ;
             }
 
-            // 1. Single source of truth for the response format
+            // 1. Single source of truth for the response format. "available" is
+            //    filled in below: a quoted release version, or null if version.txt
+            //    was invalid (raw remote text is never echoed into the JSON).
             static constexpr char jsonFormat[] =
                 "{\n"
                 "  \"current\": \"%s\",\n"
-                "  \"available\": \"%s\",\n"
+                "  \"available\": %s,\n"
+                "  \"availableValid\": %s,\n"
                 "  \"updateAvailable\": %s\n"
                 "}";
 
-            // 2. Compute exact stack buffer required dynamically based on runtime string lengths
-            //    Template size minus 7 specifier chars ("%s", "%s", "%s") + 5 ("false") + null terminator
-            const size_t bufferSize = sizeof(jsonFormat) - 7 + status.currentVersion.length() + status.availableVersion.length() + 5 // Max length of boolean string ("false")
-                                      + 1;                                                                                           // Null terminator
+            // A valid release version is digits and dots only, so it needs no
+            // JSON escaping, and it is at most ReleaseVersion::MAX_LENGTH long.
+            char availableJson[ReleaseVersion::MAX_LENGTH + 3] = "null"; // + 2 quotes + '\0'
+            if (status.availableValid)
+            {
+                snprintf(availableJson, sizeof(availableJson), "\"%s\"", status.availableVersion.c_str());
+            }
 
-            char jsonBuffer[bufferSize];
+            // 2. Fixed-size stack buffer. It used to be sized by the length of the
+            //    remote version.txt, so a long response could overflow the stack.
+            //    Only a valid release version (at most 32 characters) is printed
+            //    now, and the running version comes from the build.
+            char jsonBuffer[256];
 
-            snprintf(jsonBuffer, sizeof(jsonBuffer), jsonFormat,
-                     status.currentVersion.c_str(),
-                     status.availableVersion.c_str(),
-                     status.updateAvailable ? "true" : "false");
+            const int length = snprintf(jsonBuffer, sizeof(jsonBuffer), jsonFormat,
+                                        status.currentVersion.c_str(),
+                                        availableJson,
+                                        status.availableValid ? "true" : "false",
+                                        status.updateAvailable ? "true" : "false");
+
+            if (length < 0 || static_cast<size_t>(length) >= sizeof(jsonBuffer))
+            {
+                _server.send(HTTP_CODE_INTERNAL_SERVER_ERROR, "text/plain", "Firmware status does not fit the response buffer");
+                return;
+            }
 
             _server.send(HTTP_CODE_OK, "application/json", jsonBuffer); });
 
