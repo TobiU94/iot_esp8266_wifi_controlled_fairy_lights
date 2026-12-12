@@ -73,16 +73,16 @@ tests stop compiling once the framework changes. Phases 2 and 3 therefore
 land in **one** commit (T015, as the owner decided), so every commit on the
 branch is green.
 
-- [ ] T005 Edit only `[env:native]` in `platformio.ini`. Add `test_framework = googletest` and `lib_deps = google/googletest@1.17.0`, and add `-std=gnu++17` to `build_flags`. Above that flag, add a comment saying it must match the firmware standard (`gnu++17` from framework-arduinoespressif8266, GCC 10.3; research.md R1–R3). Keep `platform = native`, `lib_compat_mode = strict`, `-I include` and `-D NATIVE_TEST_BUILD` as they are. Leave the `nodemcuv2-*` sections byte-identical.
-- [ ] T006 Create `test/gtest_main.cpp` as specified in contracts/test-harness.md "Files" and research.md R4:
+- [X] T005 Edit only `[env:native]` in `platformio.ini`. Add `test_framework = googletest` and `lib_deps = google/googletest@1.17.0`, and add `-std=gnu++17` to `build_flags`. Above that flag, add a comment saying it must match the firmware standard (`gnu++17` from framework-arduinoespressif8266, GCC 10.3; research.md R1–R3). Keep `platform = native`, `lib_compat_mode = strict`, `-I include` and `-D NATIVE_TEST_BUILD` as they are. Leave the `nodemcuv2-*` sections byte-identical.
+- [X] T006 Create `test/gtest_main.cpp` as specified in contracts/test-harness.md "Files" and research.md R4:
   - `static_assert(__cplusplus == 201703L, "...must match firmware gnu++17...")`
   - `main(int argc, char **argv)` calls `::testing::InitGoogleMock(&argc, argv)` and stores `const int result = RUN_ALL_TESTS();`
   - *After* the run, if `::testing::UnitTest::GetInstance()->test_to_run_count() == 0`, print `ERROR: no tests ran` to `stderr` and return `1`; otherwise return `result`.
 
   Add a header comment explaining why the check must come after the run (the filter is applied inside `RUN_ALL_TESTS`).
-- [ ] T007 Prove the empty-run guard by making it fail first. Create a temporary folder `test/test_harness_guard/` containing one `.cpp` file with only `#include <gtest/gtest.h>`. Run `pio test -e native -f test_harness_guard; echo "exit=$?"`. Expected: the suite is `ERRORED`, the output says `ERROR: no tests ran`, and the exit code is non-zero. Then delete `test/test_harness_guard/` and record the result in `specs/001-googletest-migration/evidence.md` (PR 1, native tests).
-- [ ] T008 [P] Rewrite `test/mocks/MockHal.h` as a GoogleMock class according to contracts/test-doubles.md `MockHal`. It contains `#pragma once`, `#include <gmock/gmock.h>`, `#include "IHal.h"`, and `MOCK_METHOD` for `pinMode`, `digitalWrite` and `digitalRead`, each with `(override)`. Remove all counter and `last*` fields. Add a comment that tests use it as `::testing::StrictMock<MockHal>`.
-- [ ] T009 [P] Rewrite `test/mocks/MockOtaDependencies.h` according to contracts/test-doubles.md:
+- [X] T007 Prove the empty-run guard by making it fail first. Create a temporary folder `test/test_harness_guard/` containing one `.cpp` file with only `#include <gtest/gtest.h>`. Run `pio test -e native -f test_harness_guard; echo "exit=$?"`. Expected: the suite is `ERRORED`, the output says `ERROR: no tests ran`, and the exit code is non-zero. Then delete `test/test_harness_guard/` and record the result in `specs/001-googletest-migration/evidence.md` (PR 1, native tests).
+- [X] T008 [P] Rewrite `test/mocks/MockHal.h` as a GoogleMock class according to contracts/test-doubles.md `MockHal`. It contains `#pragma once`, `#include <gmock/gmock.h>`, `#include "IHal.h"`, and `MOCK_METHOD` for `pinMode`, `digitalWrite` and `digitalRead`, each with `(override)`. Remove all counter and `last*` fields. Add a comment that tests use it as `::testing::StrictMock<MockHal>`.
+- [X] T009 [P] Rewrite `test/mocks/MockOtaDependencies.h` according to contracts/test-doubles.md:
   - `MockVersionSource`: `MOCK_METHOD(bool, fetchAvailableVersion, (std::string &), (override))`
   - `MockFirmwareInstaller`: `MOCK_METHOD(FirmwareUpdateResult, install, (const char *), (override))`
   - `FakeClock`, replacing `MockClock`: `uint32_t currentMs = 0;` and `uint32_t millis() const override`
@@ -101,19 +101,19 @@ is gone. `pio test -e native` passes.
 
 **Independent Test**: quickstart.md V1, V2, V3, V4, V6, V7 and V8.
 
-- [ ] T010 [P] [US1] Rewrite `test/test_relay_controller/test_relay_controller.cpp`. It must satisfy data-model.md `Test suite.Rule` (no Arduino or adapter headers) and `Fixture.Owns` / `Fixture.Rule` for `RelayControllerTest`, and follow data-model.md "Test-to-test mapping" rows R1–R3. Use `#include <gmock/gmock.h>`, `"RelayController.h"` and `"../mocks/MockHal.h"`, and a fixture that holds a `::testing::StrictMock<MockHal> hal` and a `RelayController relay{hal, 5}` (pin 5 = D1). Write the tests:
+- [X] T010 [P] [US1] Rewrite `test/test_relay_controller/test_relay_controller.cpp`. It must satisfy data-model.md `Test suite.Rule` (no Arduino or adapter headers) and `Fixture.Owns` / `Fixture.Rule` for `RelayControllerTest`, and follow data-model.md "Test-to-test mapping" rows R1–R3. Use `#include <gmock/gmock.h>`, `"RelayController.h"` and `"../mocks/MockHal.h"`, and a fixture that holds a `::testing::StrictMock<MockHal> hal` and a `RelayController relay{hal, 5}` (pin 5 = D1). Write the tests:
   - `BeginConfiguresPinAsOutputAndTurnsOff`: in an `InSequence`, expect `pinMode(5, IHal::PIN_OUTPUT)` and then `digitalWrite(5, IHal::PIN_LOW)`; call `begin()`; `EXPECT_FALSE(relay.isOn())`.
   - `TurnOnWritesHigh`: in an `InSequence`, expect `pinMode`, then `digitalWrite(5, LOW)`, then `digitalWrite(5, HIGH)`; call `begin()` and `turnOn()`; `EXPECT_TRUE(relay.isOn())`.
   - `TurnOffWritesLow`: the sequence `pinMode`, LOW, HIGH, LOW; call `begin()`, `turnOn()` and `turnOff()`; `EXPECT_FALSE(relay.isOn())`.
 
   The file has no `main()` and no `unity.h`. Keep the original explanatory comments where they still apply.
-- [ ] T011 [US1] In `test/test_ota_updater/test_ota_updater.cpp`, replace the Unity includes, constants and fixture struct. It must satisfy data-model.md `Test suite.Rule`. Write a `class OtaUpdaterTest : public ::testing::Test` according to data-model.md `Fixture.Owns` and `Fixture.Rule` (`OtaUpdaterTest`): `BuildInfo{"1.2.3", "a1b2c3", "2026-01-01T12:00:00"}`, `StrictMock<MockVersionSource>`, `StrictMock<MockFirmwareInstaller>`, `FakeClock`, and an `OtaUpdater` with `FIRMWARE_URL` and `CHECK_INTERVAL_MS = 100`. Then migrate O0–O6 one to one, following data-model.md "Test-to-test mapping" (test names in the "PR 1 replacement" column):
+- [X] T011 [US1] In `test/test_ota_updater/test_ota_updater.cpp`, replace the Unity includes, constants and fixture struct. It must satisfy data-model.md `Test suite.Rule`. Write a `class OtaUpdaterTest : public ::testing::Test` according to data-model.md `Fixture.Owns` and `Fixture.Rule` (`OtaUpdaterTest`): `BuildInfo{"1.2.3", "a1b2c3", "2026-01-01T12:00:00"}`, `StrictMock<MockVersionSource>`, `StrictMock<MockFirmwareInstaller>`, `FakeClock`, and an `OtaUpdater` with `FIRMWARE_URL` and `CHECK_INTERVAL_MS = 100`. Then migrate O0–O6 one to one, following data-model.md "Test-to-test mapping" (test names in the "PR 1 replacement" column):
   - Fetch success uses `EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("…"))`.
   - Fetch failure uses `.WillOnce(Return(false))`.
   - An install uses `EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL))).WillOnce(Return(FirmwareUpdateResult::Succeeded))`.
   - "0 installs" is expressed by setting no install expectation (StrictMock); add `.Times(0)` only where it makes the test clearer.
   - Status fields use `EXPECT_FALSE`/`EXPECT_TRUE`/`EXPECT_EQ("1.2.3", status.currentVersion)`/`EXPECT_TRUE(status.availableVersion.empty())`.
-- [ ] T012 [US1] In `test/test_ota_updater/test_ota_updater.cpp`, migrate O7–O13 one to one, following data-model.md "Test-to-test mapping" and its "Mapping notes":
+- [X] T012 [US1] In `test/test_ota_updater/test_ota_updater.cpp`, migrate O7–O13 one to one, following data-model.md "Test-to-test mapping" and its "Mapping notes":
   - O7, O8: set `clock.currentMs` to 99 and to 100; expect no fetch.
   - O9, O10: 1 fetch with `ReturnsVersion("1.2.3")`.
   - O11: three consecutive `checkForUpdateIfDue()` calls, at `UINT32_MAX - 10u`, then `20`, then `100`. Before each step, set that step's `EXPECT_CALL`, and after it call `::testing::Mock::VerifyAndClearExpectations(&versionSource)`.
@@ -121,7 +121,7 @@ is gone. `pio test -e native` passes.
   - O13: keep the original steps. At 201 ms, set `clock.currentMs = 201` and call `VerifyAndClearExpectations` without a new expectation or a call, exactly as data-model.md "Mapping notes" (O13) describes.
 
   Delete the Unity `main()` and the `RUN_TEST` list.
-- [ ] T013 [US1] Run quickstart.md V1, V2 and V3, which log to `.pio/native.log`:
+- [X] T013 [US1] Run quickstart.md V1, V2 and V3, which log to `.pio/native.log`:
   - Expected: exit 0 and exactly 17 tests: GoogleTest's "ran" lines add up to 3 + 14, which must equal PlatformIO's "17 test cases".
   - Record PlatformIO's duration; it must be at most 30 s.
   - `grep -c "GMOCK WARNING" .pio/native.log` must print 0.
@@ -130,12 +130,12 @@ is gone. `pio test -e native` passes.
   - `git grep -n "int main" -- test/` must print only `test/gtest_main.cpp`.
 
   If a StrictMock expectation fails against unchanged production code, stop and report it to the owner as a finding (plan.md "Risks"); do not loosen the test. Record the results in `specs/001-googletest-migration/evidence.md`, with the offline claim labeled as reasoning (spec SC-002).
-- [ ] T014 [US1] Run quickstart.md V4, V6, V7 and V8, and record each command and its exit code in `specs/001-googletest-migration/evidence.md`:
+- [X] T014 [US1] Run quickstart.md V4, V6, V7 and V8, and record each command and its exit code in `specs/001-googletest-migration/evidence.md`:
   - V4: temporarily change `IHal::PIN_HIGH` to `IHal::PIN_LOW` in the `TurnOnWritesHigh` expectation in `test/test_relay_controller/test_relay_controller.cpp`. Expected: non-zero exit, and the output names the test and the expected and actual call. Then undo the edit. This is the local evidence for spec SC-007.
   - V6: `-a "--gtest_filter=DoesNotExist*"`. Expected: non-zero exit.
   - V7: `-a "--gtest_shuffle" -a "--gtest_repeat=10"`. Expected: exit 0 (data-model.md `Fixture.Rule`).
   - V8: a single test, `OtaUpdaterTest.ManualCheckDoesNotResetPeriodicCheckTimer`. Expected: exit 0 and 1 test.
-- [ ] T015 [US1] Commit Phases 2 and 3 as one green commit. Stage exactly `platformio.ini`, `test/gtest_main.cpp`, `test/mocks/MockHal.h`, `test/mocks/MockOtaDependencies.h`, `test/test_relay_controller/test_relay_controller.cpp`, `test/test_ota_updater/test_ota_updater.cpp` and `specs/001-googletest-migration/evidence.md`. Apply the line-ending checks from the ground rules. Commit as `test: migrate native tests from Unity to GoogleTest/GoogleMock`; the body names the one-to-one mapping (data-model.md) and the empty-run guard.
+- [X] T015 [US1] Commit Phases 2 and 3 as one green commit. Stage exactly `platformio.ini`, `test/gtest_main.cpp`, `test/mocks/MockHal.h`, `test/mocks/MockOtaDependencies.h`, `test/test_relay_controller/test_relay_controller.cpp`, `test/test_ota_updater/test_ota_updater.cpp` and `specs/001-googletest-migration/evidence.md`. Apply the line-ending checks from the ground rules. Commit as `test: migrate native tests from Unity to GoogleTest/GoogleMock`; the body names the one-to-one mapping (data-model.md) and the empty-run guard.
 
 **Checkpoint**: US1 is complete. The migrated suite is green under the same command.
 

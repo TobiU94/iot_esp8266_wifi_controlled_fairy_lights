@@ -1,32 +1,20 @@
 #pragma once
+
+#include <gmock/gmock.h>
+
 #include "IHal.h"
 
-// This is our **spy** — it records what happened so tests can assert on it.
+// GoogleMock double for IHal (specs/001-googletest-migration/contracts/test-doubles.md).
+// Tests use it as ::testing::StrictMock<MockHal>, so any call a test did not
+// expect fails the test instead of printing a warning.
+//
+// digitalRead() is not used by core logic today. A test that needs it must
+// return IHal::PIN_LOW or IHal::PIN_HIGH, and must not present the result as
+// a measured relay state: the relay has no feedback.
 class MockHal : public IHal
 {
 public:
-    uint8_t lastPin = 0;
-    uint8_t lastValue = 0;
-    uint8_t lastMode = 0;
-    int pinModeCalls = 0;
-    int digitalWriteCalls = 0;
-
-    void pinMode(uint8_t pin, uint8_t mode) override
-    {
-        lastPin = pin;
-        lastMode = mode;
-        pinModeCalls++;
-    }
-
-    void digitalWrite(uint8_t pin, uint8_t value) override
-    {
-        lastPin = pin;
-        lastValue = value;
-        digitalWriteCalls++;
-    }
-
-    int digitalRead(uint8_t pin) override
-    {
-        return lastValue;
-    }
+    MOCK_METHOD(void, pinMode, (uint8_t pin, uint8_t mode), (override));
+    MOCK_METHOD(void, digitalWrite, (uint8_t pin, uint8_t value), (override));
+    MOCK_METHOD(int, digitalRead, (uint8_t pin), (override));
 };

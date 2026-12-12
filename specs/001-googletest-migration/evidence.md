@@ -46,6 +46,51 @@ Reason for all three: this feature changes no firmware (spec FR-012).
 
 ### Native tests
 
+- **T007, empty-run guard, shown failing first.** A temporary suite
+  `test/test_harness_guard/` contained only `#include <gtest/gtest.h>`.
+  `pio test -e native -f test_harness_guard` gave `ERRORED`, exit 1, and the
+  program printed `ERROR: no tests ran`. Run directly,
+  `.pio/build/native/program` also exited 1. The folder was then deleted.
+- **PlatformIO quirk (observed in T007):** PlatformIO reports *any* non-zero
+  exit code as a signal number (`platformio/test/runners/readers/native.py`,
+  `raise_for_status`), so exit code 1 appears as
+  `Program received signal SIGHUP (Hangup)`. The program wasn't sent a
+  signal. A failing test exits 1 and shows the same message. This is
+  cosmetic; the run still fails as it should.
+- **T013, V1–V3: the migrated suite.** `pio test -e native -v`: exit 0,
+  **17 test cases, 17 succeeded**. GoogleTest's own counts ("14 tests from 1
+  test suite ran", "3 tests from 1 test suite ran") equal PlatformIO's 17.
+  `GMOCK WARNING` appears 0 times, and no compiler warnings or errors were
+  printed. `git grep` finds no Unity left (`unity.h`, `UNITY_BEGIN`,
+  `RUN_TEST`, `TEST_ASSERT`), only one `main` (`test/gtest_main.cpp`), and no
+  Arduino or adapter headers in `test/`.
+- **Duration (SC-002, limit 30 s).** First run 40.6 s, including the one-time
+  compile of GoogleTest. Warm runs: 26.7 s and 27.4 s, so the limit holds.
+  This is much slower than the 5.4 s baseline. A build with nothing to
+  recompile still takes about 11 s per suite (`--without-testing`: 12.4 s;
+  `pio --version`: 0.2 s; the test program itself: 0.04 s). The time goes into
+  PlatformIO/SCons up-to-date checks over the GoogleTest sources.
+  `SCONSFLAGS=--implicit-cache` didn't help (11.2–11.4 s). The cost grows
+  with each additional suite folder. **Known limitation.**
+- **Offline (SC-002).** "No network after the first fetch" is *reasoning*,
+  not tested: `google/googletest@1.17.0` is pinned exactly, so there is
+  nothing to update.
+- **T014, V4: a broken test fails.** Temporarily expecting
+  `digitalWrite(5, PIN_LOW)` instead of `PIN_HIGH` in `TurnOnWritesHigh` gave
+  exit 1 and `[  FAILED  ] RelayControllerTest.TurnOnWritesHigh`. The output
+  showed "Unexpected mock function call … digitalWrite(5, 1)" with expected
+  and actual argument ("Expected arg #1: is equal to '\0' / Actual: '\x1'"),
+  and the unmet expectation ("never called - unsatisfied"). The file was
+  restored from a copy (`cmp` identical). This is the local evidence for
+  SC-007: CI runs the same command and fails on its non-zero exit.
+- **T014, V6: an empty run fails.** `-a "--gtest_filter=DoesNotExist*"`: both
+  suites `ERRORED`, `ERROR: no tests ran`, exit 1.
+- **T014, V7: random order.** `-a "--gtest_shuffle" -a "--gtest_repeat=10"`:
+  exit 0, 170 test cases, 170 succeeded (17 × 10), 0 `FAILED`.
+- **T014, V8: one test alone.**
+  `-f test_ota_updater -a "--gtest_filter=OtaUpdaterTest.ManualCheckDoesNotResetPeriodicCheckTimer"`:
+  exit 0, 1 test case.
+
 ### Mutation matrix
 
 ### Firmware build
