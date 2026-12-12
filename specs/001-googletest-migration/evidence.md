@@ -93,6 +93,65 @@ Reason for all three: this feature changes no firmware (spec FR-012).
 
 ### Mutation matrix
 
+**Native test** evidence, 2026-12-12, on commit `40c7a95`. Each defect from
+data-model.md "Mutation matrix" was applied to a byte copy of the production
+file, the suite was run (`pio test -e native -f <suite> -v`), and the file
+was restored from the copy. After every run the file was byte-identical to
+the original, and at the end `git diff --ignore-cr-at-eol -- lib/` was empty.
+Every run exited 1 with no build error. "Extra" lists tests that failed
+beyond the matrix's "Must fail" (allowed).
+
+| ID | Defect (summary) | Failed tests | Must fail met? |
+|---|---|---|---|
+| M01 | `begin()` without `pinMode` | R1, R2, R3 | ✅ |
+| M02 | `turnOn()` writes LOW | R2, R3 | ✅ |
+| M03 | `turnOff()` writes HIGH | R1, R3; extra R2 | ✅ |
+| M04 | `turnOn()` doesn't set `_isOn` | R2 | ✅ |
+| M05 | `turnOff()` doesn't clear `_isOn` | R3 | ✅ |
+| M10 | version from `gitCommitHash` | O0 | ✅ |
+| M11 | no `return` after failed fetch | O1 ("called more times than expected" on `install`) | ✅ |
+| M12 | no `return` for matching versions | O2, O9, O10, O11, O13 ("Uninteresting mock function call" on `install`) | ✅ |
+| M13 | no `install` call | O3, O12 ("never called - unsatisfied") | ✅ |
+| M14 | `install("")` | O3, O12 ("Unexpected mock function call") | ✅ |
+| M15 | `updateAvailable` set even when the query failed | O4 | ✅ |
+| M16 | `==` instead of `!=` in status | O5, O6 | ✅ |
+| M17 | `currentVersion` initialized to `""` | O4, O5, O6 | ✅ |
+| M18 | periodic check always runs | O7, O8; extra O11 | ✅ |
+| M19 | `>=` instead of `>` | O8 | ✅ |
+| M20 | periodic check never calls `checkForUpdate()` | O9, O11, O13 | ✅ |
+| M21 | `checkForUpdateNow()` does nothing | O10, O13 | ✅ |
+| M22 | elapsed time not rollover-safe (`now >= last && …`) | O11 | ✅ |
+| M23 | manual check resets the periodic timer | O13 | ✅ |
+| M26 | `install` called twice | O3, O12 ("called more times than expected") | ✅ |
+
+**Coverage: each migrated test failed under at least one defect (FR-016, SC-008)**
+
+| Test | Failed under |
+|---|---|
+| R1 `BeginConfiguresPinAsOutputAndTurnsOff` | M01, M03 |
+| R2 `TurnOnWritesHigh` | M01, M02, M03, M04 |
+| R3 `TurnOffWritesLow` | M01, M02, M03, M05 |
+| O0 `CurrentVersionComesFromBuildInfo` | M10 |
+| O1 `CheckForUpdateDoesNotInstallIfVersionFetchFails` | M11 |
+| O2 `CheckForUpdateDoesNotInstallIfVersionsMatch` | M12 |
+| O3 `CheckForUpdateTriggersInstallIfVersionMismatch` | M13, M14, M26 |
+| O4 `UpdateStatusReportsFetchFailure` | M15, M17 |
+| O5 `UpdateStatusReportsMatchingVersion` | M16, M17 |
+| O6 `UpdateStatusReportsAvailableUpdate` | M16, M17 |
+| O7 `PeriodicCheckDoesNotRunBeforeInterval` | M18 |
+| O8 `PeriodicCheckDoesNotRunAtExactInterval` | M18, M19 |
+| O9 `PeriodicCheckRunsAfterInterval` | M12, M20 |
+| O10 `ManualCheckBypassesInterval` | M12, M21 |
+| O11 `PeriodicCheckPreservesRolloverSafeElapsedTime` | M12, M18, M20, M22 |
+| O12 `InstallerResultIsNotConfusedWithVersionDecision` | M13, M14, M26 |
+| O13 `ManualCheckDoesNotResetPeriodicCheckTimer` | M12, M20, M21, M23 |
+
+**T018, test doubles vs contracts/test-doubles.md** (review): every fetch
+failure in the tests is `Return(false)` and leaves the out-parameter
+untouched. Every installer return value is a `FirmwareUpdateResult`
+enumerator. `FakeClock::millis()` is `const override`. The old counter and
+`last*` fields are gone. No deviation was found.
+
 ### Firmware build
 
 ### Board upload: not run
