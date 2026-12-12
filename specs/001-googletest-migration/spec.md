@@ -5,7 +5,7 @@
 
 **Created**: 2026-12-12
 
-**Status**: Planned
+**Status**: Implemented (PR #49, PR #50; merged 2026-12-12)
 
 **Input**: User description: "instead of using those platform.io native test schemes I want to make use of GoogleTest and GoogleMock instead (probably C++17, should be consistent with the embedded firmware c++ version, it probably will be C++17 right? Or anything newer)? How could we get there?? With hardware abstraction and so on, I think mocking and making full use of GTests TestFixtures, parameterized tests and many more of its nice feature is probably a great extension here, right?"
 
