@@ -1,0 +1,16 @@
+#!/bin/sh
+# Check the GitHub Actions workflows before anything reaches origin, so a
+# broken .github/workflows file is caught here and not in a failed CI run.
+#
+# Enabled by the dev container: git config core.hooksPath .githooks
+# Skip once (CI still runs the same check): git push --no-verify
+
+if ! command -v actionlint >/dev/null 2>&1; then
+    echo "pre-push: actionlint not found; skipping the workflow check (CI still runs it)." >&2
+    exit 0
+fi
+
+if ! actionlint; then
+    echo "pre-push: fix the workflow errors above before pushing (or skip once with --no-verify)." >&2
+    exit 1
+fi

@@ -19,6 +19,13 @@ jobs:
         with:
           fetch-depth: 0 # fetch all history/tags for semver parsing
 
+      # Fail fast on broken workflow files. Same pinned actionlint as the dev
+      # container's pre-push hook; shellcheck is preinstalled on the runner.
+      - name: Lint workflows (actionlint)
+        run: |
+          sh scripts/install-actionlint.sh "$RUNNER_TEMP"
+          "$RUNNER_TEMP/actionlint" -color
+
       # 1. Pre-calculate SemVer Tag for build injection
       - name: Calculate SemVer Version
         id: tag_version
@@ -36,9 +43,11 @@ jobs:
           if [ "${{ github.ref }}" != "refs/heads/main" ] || [ "${{ github.event_name }}" != "push" ]; then
             VERSION="${VERSION}-dev.${{ github.run_number }}"
           fi
-          echo "FIRMWARE_VERSION=${VERSION}" >> $GITHUB_ENV
-          echo "GIT_COMMIT_HASH=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
-          echo "BUILD_TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%S)" >> $GITHUB_ENV
+          {
+            echo "FIRMWARE_VERSION=${VERSION}"
+            echo "GIT_COMMIT_HASH=$(git rev-parse --short HEAD)"
+            echo "BUILD_TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%S)"
+          } >> "$GITHUB_ENV"
           echo "Calculated Version: ${VERSION}"
 
 

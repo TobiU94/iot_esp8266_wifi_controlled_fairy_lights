@@ -15,6 +15,15 @@ RUN mkdir -p /etc/udev/rules.d \
     && groupadd -f plugdev \
     && usermod -a -G dialout,plugdev vscode
 
+# Workflow linting: actionlint (pinned and checksum-verified in the install
+# script, which CI uses too) and shellcheck, which actionlint uses to check
+# the run: scripts. The .githooks/pre-push hook runs it before every push.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends shellcheck \
+    && rm -rf /var/lib/apt/lists/*
+COPY scripts/install-actionlint.sh /tmp/install-actionlint.sh
+RUN sh /tmp/install-actionlint.sh /usr/local/bin && rm /tmp/install-actionlint.sh
+
 # The workspace .venv may belong to the Windows host, so the container keeps
 # its own project environment outside the bind mount.
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \

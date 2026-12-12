@@ -193,3 +193,9 @@ The repository ships a dev container (`.devcontainer/`) with PlatformIO
 the container, the USB serial port has to be passed through from the host. See
 [dev_process/how_to_flash.md](dev_process/how_to_flash.md) for flashing and
 serial monitor commands.
+
+Before every push, a git hook (`.githooks/pre-push`, enabled by the dev
+container) runs [actionlint](https://github.com/rhysd/actionlint) on the
+GitHub Actions workflows and stops the push if one is broken. Run it by hand
+with `actionlint`; CI runs the same check. The actionlint version is pinned in
+`scripts/install-actionlint.sh`.

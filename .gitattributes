@@ -1,2 +1,4 @@
 # Shell scripts must keep LF endings to run inside the Linux dev container
 *.sh text eol=lf
+# Git hooks have no extension but are shell scripts too
+.githooks/* text eol=lf
