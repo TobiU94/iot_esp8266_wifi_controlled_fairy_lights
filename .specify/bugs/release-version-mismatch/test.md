@@ -4,11 +4,12 @@
 - **Tested**: 2026-12-12
 - **Assessment**: ./assessment.md
 - **Fix**: ./fix.md
-- **Result**: partial. Everything a PR and a local machine can exercise passes. The
-  release path itself (tagging with `custom_tag`, "Verify release files", publishing,
-  the `concurrency` group) runs only on a push to `main` and **has not been exercised**.
-  No regressions were found.
-- **Tested at**: `be38a77` on `feature/ci-release-version-check` (PR #57)
+- **Result**: verified (updated 2026-12-12 after release v0.3.1). It was "partial"
+  until the release path had run on `main`; see "Release verification (v0.3.1)". Not
+  reproduced: the Path A race itself (it would need overlapping pushes to `main`). It
+  is prevented by construction and by serialized release runs.
+- **Tested at**: `be38a77` on `feature/ci-release-version-check` (PR #57). The release
+  path was tested at `11a8b51` on `main` (PR #59, release v0.3.1).
 
 ## Summary
 
@@ -20,6 +21,31 @@ automated equivalents show that the fix holds:
 - The PR's CI run on GitHub passes all new steps and the unchanged regression suite.
 
 One small test gap: no test pins the "version is empty" message. See Residual Risks.
+
+## Release verification (v0.3.1)
+
+PR #59 (`develop` → `main`) was merged on 2026-12-12 as `11a8b51`. Release run
+[`49032833183`](https://github.com/TobiU94/iot_esp8266_wifi_controlled_fairy_lights/actions/runs/49032833183)
+concluded **success**. This was the first run of the new release steps on `main`.
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| Single version calculation | pass | `Calculated Version: 0.3.1` (dry run, 22:12:00Z), used unchanged by "Create Git Tag" (22:12:46Z) |
+| "Test release version checks" | pass | `All 52 cases passed` |
+| "Check firmware version" (release mode) | pass | `OK: release version 0.3.1`, `OK: tag v0.3.1 is unused` |
+| Regression: native tests | pass | `105 test cases: 105 succeeded` |
+| "Check version in firmware image" | pass | `OK: .pio/build/nodemcuv2-release/firmware.bin contains version 0.3.1` |
+| "Create Git Tag" with `custom_tag` | pass | `refs/tags/v0.3.1` points at `11a8b51`, the merged commit. Release notes were still generated (changelog since `v0.3.0`). |
+| "Verify release files" | pass | `OK: version.txt and tag v0.3.1 match version 0.3.1` |
+| Publish | pass | Release "Firmware v0.3.1" with the assets `firmware.bin` and `version.txt` |
+| Published `version.txt` | pass | Exactly `0.3.1\n` (`od -c`), also through the lamps' URL `releases/latest/download/version.txt` |
+| Published `firmware.bin` | pass | `tr '\0' '\n' < firmware.bin \| grep -cxF 0.3.1` gives `1` |
+| Concurrency group (Path A guard) | not exercised | A single merge has nothing to overlap with. It relies on GitHub's documented `concurrency` behavior. |
+| Path B on GitHub (re-run after tagging) | not run | Optional manual re-run, not done. Covered by the local replay of the workflow step (below). |
+
+Release PR #59 recorded the owner's on-device check of the `develop` debug build:
+the relay, `/build/info` and `/ota/status` all as expected. Lamps install v0.3.1
+unattended; its firmware code is identical to v0.3.0.
 
 ## Checks Performed
 
@@ -115,6 +141,10 @@ nodemcuv2-release  SUCCESS   00:00:12.311
   into a red job, and CONTRIBUTING.md asks reviewers to recheck release-only actions.
 
 ## Recommendation
+
+**Update 2026-12-12: close the bug.** The release path ran on `main` with release v0.3.1
+and every check passed (see "Release verification (v0.3.1)"). The original
+recommendation follows for the record.
 
 Ready to merge into `develop` (the test-gap follow-up is in). Keep the bug open until the **next release on `main`** completes the
 verification:
