@@ -38,6 +38,22 @@ namespace ota_cases
             << "\", installs=" << c.installs << "}";
     }
 
+    // ---- Running version: firmware that is not a plain release -------------
+
+    struct RunningCase
+    {
+        const char *running;   // version baked into the running firmware
+        const char *available; // version the source reports
+        bool installs;
+        const char *name;
+    };
+
+    void PrintTo(const RunningCase &c, std::ostream *os)
+    {
+        *os << "{running=\"" << c.running << "\", available=\"" << c.available
+            << "\", installs=" << c.installs << "}";
+    }
+
     // ---- Status report: what getUpdateStatus() returns ---------------------
 
     struct StatusCase
@@ -92,6 +108,7 @@ namespace ota_cases
 using ota_cases::DecisionCase;
 using ota_cases::DueCase;
 using ota_cases::ElapsedCase;
+using ota_cases::RunningCase;
 using ota_cases::StatusCase;
 
 namespace
@@ -127,6 +144,10 @@ namespace
     }
 
     class UpdateDecisionTest : public OtaUpdaterTest, public WithParamInterface<DecisionCase>
+    {
+    };
+
+    class RunningVersionTest : public OtaUpdaterTest, public WithParamInterface<RunningCase>
     {
     };
 
@@ -169,10 +190,12 @@ TEST_F(OtaUpdaterTest, CurrentVersionComesFromBuildInfo)
     EXPECT_STREQ("1.2.3", updater.getCurrentFirmwareVersion());
 }
 
-// O1-O3: install only when the fetch succeeds and the version differs
-// (the build info says "1.2.3"). If it installs, the firmware URL is passed
-// down to the installer.
-TEST_P(UpdateDecisionTest, InstallsOnlyForDifferentVersion)
+// O1-O3, V1-V25: install only when the fetch succeeds and version.txt is a
+// plain release MAJOR.MINOR.PATCH that is strictly newer than the running
+// "1.2.3" (constitution Principle III: an unparseable version is invalid,
+// never newer). If it installs, the firmware URL is passed down to the
+// installer.
+TEST_P(UpdateDecisionTest, InstallsOnlyForNewerRelease)
 {
     const DecisionCase &c = GetParam();
 
@@ -204,8 +227,72 @@ INSTANTIATE_TEST_SUITE_P(
     Values(
         DecisionCase{false, "", false, "fetch_fails_no_install"},       // O1
         DecisionCase{true, "1.2.3", false, "same_version_no_install"},  // O2
-        DecisionCase{true, "1.2.4", true, "newer_version_installs"}),   // O3
+        DecisionCase{true, "1.2.4", true, "newer_version_installs"},    // O3
+        // Newer releases, compared numerically per part (V1-V5)
+        DecisionCase{true, "1.3.0", true, "newer_minor_installs"},
+        DecisionCase{true, "2.0.0", true, "newer_major_installs"},
+        DecisionCase{true, "1.10.0", true, "numeric_not_lexical_installs"},
+        DecisionCase{true, "1.2.10", true, "numeric_patch_installs"},
+        DecisionCase{true, "4294967295.0.0", true, "uint32_max_major_installs"},
+        // Older releases: never a downgrade (V6-V9)
+        DecisionCase{true, "1.2.2", false, "older_patch_no_install"},
+        DecisionCase{true, "1.1.9", false, "older_minor_no_install"},
+        DecisionCase{true, "0.9.9", false, "older_major_no_install"},
+        DecisionCase{true, "0.0.0", false, "zero_version_no_install"},
+        // Invalid version.txt: never treated as newer (V10-V25)
+        DecisionCase{true, "", false, "empty_no_install"},
+        DecisionCase{true, "garbage", false, "garbage_no_install"},
+        DecisionCase{true, "<!DOCTYPE html><html></html>", false, "html_no_install"},
+        DecisionCase{true, "v1.2.4", false, "v_prefix_no_install"},
+        DecisionCase{true, "1.2", false, "two_parts_no_install"},
+        DecisionCase{true, "1.2.4.5", false, "four_parts_no_install"},
+        DecisionCase{true, "1..4", false, "empty_part_no_install"},
+        DecisionCase{true, "1.2.", false, "trailing_dot_no_install"},
+        DecisionCase{true, "01.2.4", false, "leading_zero_no_install"},
+        DecisionCase{true, "1.2.-4", false, "negative_part_no_install"},
+        DecisionCase{true, " 1.2.4", false, "whitespace_no_install"},
+        DecisionCase{true, "1.2.4-dev.1", false, "prerelease_no_install"},
+        DecisionCase{true, "1.3.0-rc.1", false, "release_candidate_no_install"},
+        DecisionCase{true, "1.2.4+abc", false, "build_metadata_no_install"},
+        DecisionCase{true, "4294967296.0.0", false, "uint32_overflow_no_install"},
+        DecisionCase{true, "1111111111111111111111111111111111111111111111111111111111111111", false, "over_long_no_install"}),
     RowName<DecisionCase>);
+
+// R1-R7: a running firmware that is not a plain release (debug build, empty
+// version of a local build, CI pre-release, or the BuildInfo fallback) is
+// replaced by any valid release, even a lower one. An invalid version.txt is
+// still never installed.
+TEST_P(RunningVersionTest, NonReleaseFirmwareIsReplacedOnlyByValidRelease)
+{
+    const RunningCase &c = GetParam();
+    buildInfo = BuildInfo{c.running, "a1b2c3", "2026-01-01T12:00:00"};
+
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion(c.available));
+    if (c.installs)
+    {
+        EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+            .WillOnce(Return(FirmwareUpdateResult::Succeeded));
+    }
+    else
+    {
+        EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
+    }
+
+    updater.checkForUpdate();
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Versions,
+    RunningVersionTest,
+    Values(
+        RunningCase{"debugBuild", "1.2.3", true, "debug_build_replaced"},           // R1
+        RunningCase{"", "1.2.3", true, "empty_local_build_replaced"},              // R2
+        RunningCase{"1.2.3-dev.7", "1.2.3", true, "prerelease_replaced"},          // R3
+        RunningCase{"1.2.5-dev.7", "1.2.3", true, "prerelease_replaced_by_lower"}, // R4
+        RunningCase{"0.0.0-dev", "0.0.0", true, "fallback_replaced_by_zero"},      // R5
+        RunningCase{"debugBuild", "garbage", false, "debug_build_keeps_on_invalid"}, // R6
+        RunningCase{"", "", false, "empty_local_build_keeps_on_empty"}),          // R7
+    RowName<RunningCase>);
 
 // O4-O6: getUpdateStatus() reports all four fields and never installs, even
 // when an update is available.
@@ -237,7 +324,12 @@ INSTANTIATE_TEST_SUITE_P(
     Values(
         StatusCase{false, "", false, false, "", "fetch_fails"},          // O4
         StatusCase{true, "1.2.3", true, false, "1.2.3", "same_version"}, // O5
-        StatusCase{true, "1.2.4", true, true, "1.2.4", "newer_version"}), // O6
+        StatusCase{true, "1.2.4", true, true, "1.2.4", "newer_version"}, // O6
+        // S1-S4: an older or invalid version.txt is never reported as an update
+        StatusCase{true, "1.2.2", true, false, "1.2.2", "older_version"},
+        StatusCase{true, "", true, false, "", "empty_version"},
+        StatusCase{true, "garbage", true, false, "garbage", "garbage_version"},
+        StatusCase{true, "1.2.4-dev.1", true, false, "1.2.4-dev.1", "prerelease_version"}),
     RowName<StatusCase>);
 
 // O7-O9: the periodic check is due only once *more than* the interval has

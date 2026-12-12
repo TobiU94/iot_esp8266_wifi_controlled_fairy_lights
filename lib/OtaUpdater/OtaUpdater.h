@@ -35,6 +35,11 @@ public:
 private:
     bool fetchAvailableVersion(std::string &availableVersion);
 
+    // True if `availableVersion` (from version.txt) is a release version that
+    // should replace the running firmware: strictly newer than a running
+    // release, or any release if the running firmware is not a release.
+    bool isUpdate(const std::string &availableVersion) const;
+
     // dependency-injected; not owned
     const BuildInfo &_buildInfo;
     const char *_firmwareUrl;
