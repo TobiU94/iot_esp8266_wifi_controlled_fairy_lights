@@ -12,6 +12,10 @@ struct OtaStatus
     std::string availableVersion;
     bool updateAvailable;
     bool querySucceeded;
+    // True if availableVersion is a release version (plain MAJOR.MINOR.PATCH).
+    // False if the query failed, or if version.txt was invalid (constitution
+    // Principle II): then updateAvailable is false too.
+    bool availableValid;
 };
 
 class OtaUpdater

@@ -66,6 +66,7 @@ OtaStatus OtaUpdater::getUpdateStatus()
         _buildInfo.firmwareVersion,
         "",
         false,
+        false,
         false};
 
     // checks whether query is successful, and if so in-place modifies status.availableVersion
@@ -73,6 +74,8 @@ OtaStatus OtaUpdater::getUpdateStatus()
 
     if (status.querySucceeded)
     {
+        ReleaseVersion available;
+        status.availableValid = ReleaseVersion::parse(status.availableVersion, available);
         status.updateAvailable = isUpdate(status.availableVersion);
     }
 

@@ -61,6 +61,7 @@ namespace ota_cases
         bool fetchOk;
         const char *available; // version the source reports; unused if fetchOk is false
         bool querySucceeded;
+        bool availableValid;
         bool updateAvailable;
         const char *expectedAvailable;
         const char *name;
@@ -70,6 +71,7 @@ namespace ota_cases
     {
         *os << "{fetchOk=" << c.fetchOk << ", available=\"" << c.available
             << "\", querySucceeded=" << c.querySucceeded
+            << ", availableValid=" << c.availableValid
             << ", updateAvailable=" << c.updateAvailable
             << ", expectedAvailable=\"" << c.expectedAvailable << "\"}";
     }
@@ -294,7 +296,7 @@ INSTANTIATE_TEST_SUITE_P(
         RunningCase{"", "", false, "empty_local_build_keeps_on_empty"}),          // R7
     RowName<RunningCase>);
 
-// O4-O6: getUpdateStatus() reports all four fields and never installs, even
+// O4-O6, S1-S4: getUpdateStatus() reports all five fields and never installs, even
 // when an update is available.
 TEST_P(UpdateStatusTest, ReportsAllFieldsWithoutInstalling)
 {
@@ -313,6 +315,7 @@ TEST_P(UpdateStatusTest, ReportsAllFieldsWithoutInstalling)
     const OtaStatus status = updater.getUpdateStatus();
 
     EXPECT_EQ(c.querySucceeded, status.querySucceeded);
+    EXPECT_EQ(c.availableValid, status.availableValid); // stays false if the query fails
     EXPECT_EQ(c.updateAvailable, status.updateAvailable); // stays at its default if the query fails
     EXPECT_EQ("1.2.3", status.currentVersion);            // from the build info
     EXPECT_EQ(c.expectedAvailable, status.availableVersion); // not touched by a failed query
@@ -322,14 +325,15 @@ INSTANTIATE_TEST_SUITE_P(
     Versions,
     UpdateStatusTest,
     Values(
-        StatusCase{false, "", false, false, "", "fetch_fails"},          // O4
-        StatusCase{true, "1.2.3", true, false, "1.2.3", "same_version"}, // O5
-        StatusCase{true, "1.2.4", true, true, "1.2.4", "newer_version"}, // O6
-        // S1-S4: an older or invalid version.txt is never reported as an update
-        StatusCase{true, "1.2.2", true, false, "1.2.2", "older_version"},
-        StatusCase{true, "", true, false, "", "empty_version"},
-        StatusCase{true, "garbage", true, false, "garbage", "garbage_version"},
-        StatusCase{true, "1.2.4-dev.1", true, false, "1.2.4-dev.1", "prerelease_version"}),
+        StatusCase{false, "", false, false, false, "", "fetch_fails"},          // O4
+        StatusCase{true, "1.2.3", true, true, false, "1.2.3", "same_version"}, // O5
+        StatusCase{true, "1.2.4", true, true, true, "1.2.4", "newer_version"}, // O6
+        // S1-S4: an older or invalid version.txt is never reported as an
+        // update; availableValid tells "invalid" apart from "not newer"
+        StatusCase{true, "1.2.2", true, true, false, "1.2.2", "older_version"},
+        StatusCase{true, "", true, false, false, "", "empty_version"},
+        StatusCase{true, "garbage", true, false, false, "garbage", "garbage_version"},
+        StatusCase{true, "1.2.4-dev.1", true, false, false, "1.2.4-dev.1", "prerelease_version"}),
     RowName<StatusCase>);
 
 // O7-O9: the periodic check is due only once *more than* the interval has
