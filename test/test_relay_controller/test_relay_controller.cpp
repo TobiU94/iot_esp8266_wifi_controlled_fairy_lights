@@ -3,8 +3,13 @@
 #include "RelayController.h"
 #include "../mocks/MockHal.h"
 
+#include <string>
+
 using ::testing::InSequence;
 using ::testing::StrictMock;
+using ::testing::TestParamInfo;
+using ::testing::TestWithParam;
+using ::testing::Values;
 
 namespace
 {
@@ -18,6 +23,20 @@ namespace
         StrictMock<MockHal> hal;
         RelayController relay{hal, RELAY_PIN};
     };
+
+    // Same as RelayControllerTest, but the relay is wired to the pin given
+    // as the test parameter.
+    class RelayPinTest : public TestWithParam<uint8_t>
+    {
+    protected:
+        StrictMock<MockHal> hal;
+        RelayController relay{hal, GetParam()};
+    };
+
+    std::string PinName(const TestParamInfo<uint8_t> &info)
+    {
+        return "pin_" + std::to_string(info.param);
+    }
 }
 
 // R1
@@ -67,3 +86,27 @@ TEST_F(RelayControllerTest, TurnOffWritesLow)
 
     EXPECT_FALSE(relay.isOn());
 }
+
+// New in PR 2 (boundary of R1-R3): every write goes to the pin the relay was
+// constructed with, not to a fixed pin.
+TEST_P(RelayPinTest, WritesToGivenPin)
+{
+    const uint8_t pin = GetParam();
+    {
+        InSequence seq;
+        EXPECT_CALL(hal, pinMode(pin, IHal::PIN_OUTPUT));
+        EXPECT_CALL(hal, digitalWrite(pin, IHal::PIN_LOW)); // begin() -> turnOff()
+        EXPECT_CALL(hal, digitalWrite(pin, IHal::PIN_HIGH));
+        EXPECT_CALL(hal, digitalWrite(pin, IHal::PIN_LOW));
+    }
+
+    relay.begin();
+    relay.turnOn();
+    relay.turnOff();
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Pins,
+    RelayPinTest,
+    Values<uint8_t>(0, 5, 16), // 0 = D3, 5 = D1 (the lamp's relay), 16 = D0 on a NodeMCU
+    PinName);
