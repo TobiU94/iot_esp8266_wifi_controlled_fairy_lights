@@ -4,19 +4,22 @@
 - **Tested**: 2026-12-12
 - **Assessment**: ./assessment.md
 - **Fix**: ./fix.md
-- **Result**: partial
+- **Result**: verified (on-device scope as decided in assessment point A; see Residual Risks)
 - **Tested commit**: `1e86366` on `feature/ota-version-compare` (clean detached worktree,
-  so only committed code was tested)
+  so only committed code was tested). On-device check on 2026-12-12 with the same code
+  (`4d533a4` only adds this report)
 
 ## Summary
 
 The bug no longer reproduces. The assessment's host reproduction, run against the fixed
 `OtaUpdater`, installs only for the newer release `1.2.4`, and the native tests that pin
 the decision pass. Putting the old `!=` rule back makes exactly the 25 rows fail that
-failed before the fix. No regressions in the native suite or the firmware builds. The
-result is **partial**, not verified, because the adapter changes (G3) and the full OTA
-cycle have not run on a lamp. The constitution requires that on-device check before
-`main` (Principle III), and until then the adapters count as unverified (Principle VI).
+failed before the fix. No regressions in the native suite or the firmware builds, and CI
+passes. The on-device check required by Principle III passed on 2026-12-12: the debug
+build fetched the real `version.txt` through the new 64-byte read, reported it correctly
+in `/ota/status`, and then installed the `v0.2.2` release over the air by itself. The
+invalid and over-long `version.txt` cases stay covered by native tests only (assessment
+point A).
 
 ## Checks Performed
 
@@ -30,9 +33,12 @@ cycle have not run on a lamp. The constitution requires that on-device check bef
 | Firmware build (as CI) | `pio run -e nodemcuv2-release` | pass | No compiler warnings. RAM 32,704 B, flash 492,183 B (47.1%); +124 B / +244 B compared with `develop` (fix.md) |
 | Debug firmware build | `OTA_CHECK_INTERVAL_MS=60000 pio run -e nodemcuv2-debug` | pass | No compiler warnings |
 | Lint | `actionlint` | pass | Exit 0. No workflow changed; run because CI runs it |
-| CI | GitHub Actions `test-and-build` | not-run | CI runs only on pull requests; no PR exists yet |
-| Board upload | `pio run -e nodemcuv2-debug -t upload` | not-run | Needs the lamp on USB; not done in this session |
-| On-device OTA cycle | Debug build with `OTA_CHECK_INTERVAL_MS=60000` installs the current release by OTA; `GET /ota/status` shows `"availableValid": true` | not-run | Required before `main` (Principle III). Scope fixed by owner decision A |
+| CI | GitHub Actions `test-and-build` on PR #53 | pass | Commit `4d533a4`, 42 s |
+| Board upload | `OTA_CHECK_INTERVAL_MS=300000 pio run -e nodemcuv2-debug -t upload` (dev container, USB passthrough, `/dev/ttyUSB1`) | pass | Done by the owner. Interval 300 s instead of 60 s, so `/ota/status` could be checked before the update |
+| On-device: debug build state | `GET /build/info`, `GET /ota/config` | pass | `debugBuild` / `0a1b2c_dummy-hash`; `check_interval_ms: 300000` |
+| On-device: `/ota/status` against the real `version.txt` | `curl -i http://<lamp>/ota/status`, then `python3 -m json.tool` | pass | `200 OK`, valid JSON, `"available": "0.2.2"`, `"availableValid": true`, `"updateAvailable": true`. Runs the new 64-byte read, the parser and the new JSON on hardware. About 3.9 s (HTTPS fetch on the lamp) |
+| On-device OTA cycle (periodic check) | Boot by RESET at 12:31:13.5, no further interaction | pass | Check due after 300 s; reboot into the new image at 12:36:42, eboot copy (`@cp:B0`) until 12:36:50, Wi-Fi up at 12:36:54. Triggered automatically, not by `check-now` |
+| On-device: result | `GET /build/info`, `GET /ota/version` | pass | `0.2.2`, commit `7f451b4`, built `2026-09-14T18:41:32`: matches release `v0.2.2` (tag `v0.2.2` = `7f451b4`) |
 | On-device invalid `version.txt`, 64-byte cut-off, `/ota/status` buffer | — | skipped | By owner decision A: no way to serve a test `version.txt` to a lamp without reaching the whole fleet; native tests of the core rule are the only evidence |
 
 ## Output Excerpts
@@ -71,18 +77,47 @@ RunningVersionTest.NonReleaseFirmwareIsReplacedOnlyByValidRelease/debug_build_ke
 UpdateStatusTest.ReportsAllFieldsWithoutInstalling/garbage_version
 ```
 
+On the device (serial log with `-f time`; Wi-Fi name redacted):
+
+```text
+12:31:13.521 > <boot ROM output>                       (RESET pressed)
+12:31:14.421 > Connected to <SSID>
+12:31:14.424 > IP address: 192.168.178.43
+12:31:14.429 > HTTP server started
+                                                       (12:32:37 step 3 checks)
+12:36:42.289 >  ets Jan  8 2013,rst cause:2, boot mode:(3,6)
+12:36:42.307 > @cp:B0                                  (eboot copies the new image)
+12:36:50.506 > ld
+12:36:54.079 > Connected to <SSID>
+12:36:54.087 > HTTP server started
+```
+
+`/ota/status` on the debug build, before the update:
+
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "current": "debugBuild",
+  "available": "0.2.2",
+  "availableValid": true,
+  "updateAvailable": true
+}
+```
+
+After the update, `/build/info`: `{"firmwareVersion": "0.2.2", "gitCommitHash": "7f451b4",
+"buildTimestamp": "2026-09-14T18:41:32"}`. `/ota/status` now has the old format without
+`availableValid`, as expected for `v0.2.2`.
+
 ## Residual Risks
 
-- **Adapters unverified on hardware.** The bounded read in `Esp8266VersionSource` relies
-  on the ESP8266 core's stream copy stopping when the `Print` target is full and can't
-  time out. I confirmed that by reading the core source (framework 3.30102.0), not by
-  running it. A mistake there would show as lamps rejecting every `version.txt`, which
-  means lamps stop updating. The on-device OTA cycle is the check that rules this out
-  for a normal `version.txt`.
-- **`/ota/status` JSON not checked at runtime.** The new format, `null` and
-  `availableValid`, is only compiled. A wrong format would break clients, not the
-  update path. Calling `GET /ota/status` during the on-device check covers the valid
-  case.
+- **Cut-off path not run on hardware.** The normal case of the bounded read is verified
+  on the device (a short `version.txt` is read and accepted). The case where the body
+  fills the 64-byte buffer, and the core's stream copy has to stop early, has only been
+  checked by reading the core source (framework 3.30102.0), by decision A.
+- **`/ota/status` with `"available": null`** (invalid `version.txt`) has not been seen on
+  a device; only the valid case was. The format is the same template.
 - **Invalid and over-long `version.txt` on a lamp:** only native-tested, by decision A.
 - **Remaining reinstall loop:** if CI ever publishes a `version.txt` higher than the
   firmware's baked-in version (G6), every lamp reinstalls daily. Tracked in
@@ -93,9 +128,7 @@ UpdateStatusTest.ReportsAllFieldsWithoutInstalling/garbage_version
 
 ## Recommendation
 
-Hold before `main`, but the change is ready for a draft PR into `develop`. The bug is
-fixed in the core logic and locked in by tests that fail under the old rule, with no
-regressions. Before this reaches `main`, do the on-device check (flash the debug build,
-watch the OTA update to the current release, call `GET /ota/status`), record it in the
-PR evidence, and update this report's result to `verified` for the checked scope. The
-invalid cases and the G3 changes stay unverified on hardware, as decided.
+Close the bug once PR #53 is merged. The fix is locked in by native tests that fail
+under the old rule, CI passes, and the full OTA cycle passed on a lamp. The invalid and
+over-long `version.txt` cases remain native-test evidence only, as decided. The next OTA
+safety step is G6 (`feature_backlog/release_pipeline_version_consistency.md`).
