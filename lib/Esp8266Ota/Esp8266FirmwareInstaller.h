@@ -4,5 +4,5 @@
 class Esp8266FirmwareInstaller : public IFirmwareInstaller
 {
 public:
-    FirmwareUpdateResult install(const char *firmwareUrl) override;
+    FirmwareInstallOutcome install(const char *firmwareUrl) override;
 };

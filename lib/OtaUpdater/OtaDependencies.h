@@ -17,12 +17,21 @@ enum class FirmwareUpdateResult
     Succeeded
 };
 
+// Outcome of one install attempt.
+struct FirmwareInstallOutcome
+{
+    FirmwareUpdateResult result = FirmwareUpdateResult::Failed;
+    // The installer's reason for a failure, as plain text (for example
+    // "File Not Found (404)"). Empty unless result is Failed.
+    std::string error;
+};
+
 class IFirmwareInstaller
 {
 public:
     virtual ~IFirmwareInstaller() = default;
 
-    virtual FirmwareUpdateResult install(const char *firmwareUrl) = 0;
+    virtual FirmwareInstallOutcome install(const char *firmwareUrl) = 0;
 };
 
 class IClock

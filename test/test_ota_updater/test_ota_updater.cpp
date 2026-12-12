@@ -213,7 +213,7 @@ TEST_P(UpdateDecisionTest, InstallsOnlyForNewerRelease)
     if (c.installs)
     {
         EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
-            .WillOnce(Return(FirmwareUpdateResult::Succeeded));
+            .WillOnce(InstallReturns(FirmwareUpdateResult::Succeeded));
     }
     else
     {
@@ -273,7 +273,7 @@ TEST_P(RunningVersionTest, NonReleaseFirmwareIsReplacedOnlyByValidRelease)
     if (c.installs)
     {
         EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
-            .WillOnce(Return(FirmwareUpdateResult::Succeeded));
+            .WillOnce(InstallReturns(FirmwareUpdateResult::Succeeded));
     }
     else
     {
@@ -454,7 +454,7 @@ TEST_F(OtaUpdaterTest, PeriodicCheckPreservesRolloverSafeElapsedTime)
 TEST_P(InstallerResultTest, IsNotConfusedWithVersionDecision)
 {
     EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.4"));
-    EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL))).WillOnce(Return(GetParam()));
+    EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL))).WillOnce(InstallReturns(GetParam()));
 
     updater.checkForUpdate();
 }

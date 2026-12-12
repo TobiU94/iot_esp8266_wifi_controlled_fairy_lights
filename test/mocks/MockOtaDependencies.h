@@ -22,12 +22,13 @@ public:
     MOCK_METHOD(bool, fetchAvailableVersion, (std::string & availableVersion), (override));
 };
 
-// Contract fidelity: install() returns only FirmwareUpdateResult values.
-// Match the URL with StrEq(...), which compares content, not pointers.
+// Contract fidelity: install() returns a FirmwareUpdateResult value and an
+// error text that is empty unless the result is Failed (use InstallReturns
+// below). Match the URL with StrEq(...), which compares content, not pointers.
 class MockFirmwareInstaller : public IFirmwareInstaller
 {
 public:
-    MOCK_METHOD(FirmwareUpdateResult, install, (const char *firmwareUrl), (override));
+    MOCK_METHOD(FirmwareInstallOutcome, install, (const char *firmwareUrl), (override));
 };
 
 // A fake, not a mock: tests set the time directly and expect no calls.
@@ -48,4 +49,11 @@ public:
 inline auto ReturnsVersion(const std::string &version)
 {
     return ::testing::DoAll(::testing::SetArgReferee<0>(version), ::testing::Return(true));
+}
+
+// Action for an install attempt: returns `result` with an `error` text, which
+// the contract allows only for Failed.
+inline auto InstallReturns(FirmwareUpdateResult result, const std::string &error = "")
+{
+    return ::testing::Return(FirmwareInstallOutcome{result, error});
 }
