@@ -104,6 +104,22 @@ pio run -e nodemcuv2-release  # ESP8266 firmware build
 Outside the dev container, prefix the commands with `uv run` so the
 PlatformIO version pinned in `uv.lock` is used.
 
+The host-side tests use GoogleTest and GoogleMock (pinned in `[env:native]`
+of `platformio.ini`) and are compiled as C++17, like the firmware. Each folder
+`test/test_<module>/` is one suite; tests register themselves, and the only
+`main()` is `test/gtest_main.cpp`. Test doubles live in `test/mocks/`: mocks
+of the contracts (used as `StrictMock`) and a `FakeClock`. They must honor the
+contracts they replace. To run only part of the suite, or in random order:
+
+```bash
+pio test -e native -f test_ota_updater                                       # one suite
+pio test -e native -f test_ota_updater -a "--gtest_filter=OtaUpdaterTest.*"  # some tests
+pio test -e native -a "--gtest_shuffle" -a "--gtest_repeat=10"              # one flag per -a
+```
+
+The exit status is what counts: it is non-zero when a test fails or when no
+test ran.
+
 Upload and on-device checks are only needed when your change affects hardware
 or network behavior (relays, Wi-Fi, web server, OTA). The debug build expects
 `OTA_CHECK_INTERVAL_MS` to be set:

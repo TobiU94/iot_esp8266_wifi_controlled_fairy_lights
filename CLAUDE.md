@@ -24,7 +24,9 @@ Inside the dev container, `pio` is on `PATH`. Outside it, prefix the commands
 with `uv run` (PlatformIO is pinned in `uv.lock`).
 
 ```bash
-pio test -e native            # host-side unit tests (Unity), ~10 s, no hardware
+pio test -e native            # host-side unit tests (GoogleTest/GoogleMock), ~30 s, no hardware
+pio test -e native -f test_ota_updater -a "--gtest_filter=OtaUpdaterTest.Manual*"  # one suite / some tests
+pio test -e native -a "--gtest_shuffle" -a "--gtest_repeat=10"   # random order; one flag per -a
 pio run -e nodemcuv2-release  # ESP8266 firmware build, as CI builds it
 actionlint                    # check GitHub Actions workflows (also runs as pre-push hook)
 OTA_CHECK_INTERVAL_MS=60000 pio run -e nodemcuv2-debug -t upload   # debug build needs this variable
@@ -47,7 +49,7 @@ tests (constitution Principle I):
 | Adapters | `lib/Hal/Esp8266Hal.h`, `lib/Esp8266Ota/`, `lib/LightWebServer/` | ESP8266/Arduino code; never included by native tests |
 | Composition | `src/main.cpp` | Constructs the adapters and injects them by reference |
 | Config | `include/ota_config.h` (update URLs, check interval), `include/BuildInfo.h` (version macros) | |
-| Tests | `test/test_*/`, mocks in `test/mocks/` | Unity; mocks must honor the contracts |
+| Tests | `test/test_*/`, shared `main()` in `test/gtest_main.cpp`, doubles in `test/mocks/` | GoogleTest/GoogleMock, C++17 like the firmware; no `main()` in suites; contract mocks used as `StrictMock`, which must honor the contracts |
 
 - **HTTP endpoints:** they're listed in `LightWebServer.h`. They are
   unauthenticated and can switch the relay or trigger an OTA check.
@@ -95,6 +97,12 @@ Follow the surrounding code:
   hardware, and a USB flash is not an OTA update.
 
 ## Pitfalls in this checkout
+
+- **Test results: trust the exit status.** `pio test` fails when any test
+  fails or when no test ran. PlatformIO's "N test cases" count can be too low
+  after a `GMOCK WARNING` (the warning swallows the next result line), so keep
+  runs warning-free. PlatformIO also reports a plain exit code 1 as
+  "Program received signal SIGHUP"; no signal was sent.
 
 - **CRLF noise.** Many source files under `lib/`, `src/`, `test/` and
   `include/` show as modified, but only their line endings differ (CRLF in

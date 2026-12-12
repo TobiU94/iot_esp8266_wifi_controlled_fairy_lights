@@ -2,54 +2,50 @@
 
 #include <cstdint>
 #include <string>
+
+#include <gmock/gmock.h>
+
 #include "OtaDependencies.h"
 
-// controlls the result of retrieving version.txt
+// Test doubles for the OTA contracts
+// (specs/001-googletest-migration/contracts/test-doubles.md).
+// The mocks are used as ::testing::StrictMock<...>, so any call a test did not
+// expect fails the test.
+
+// Contract fidelity: a successful fetch writes the version and returns true
+// (use ReturnsVersion below). A failed fetch (server unavailable) is
+// Return(false) with the out-parameter left untouched, as the real adapter
+// behaves.
 class MockVersionSource : public IVersionSource
 {
 public:
-    bool fetchSuccess = true;
-    std::string availableVersion; // must be public, so we can manipulate it
-    int fetchCalls = 0;           // our sensor to track inner workings
-
-    bool fetchAvailableVersion(std::string &result) override
-    {
-        ++fetchCalls;
-
-        if (!fetchSuccess)
-        {
-            return false;
-        }
-
-        result = availableVersion;
-        return true;
-    }
+    MOCK_METHOD(bool, fetchAvailableVersion, (std::string & availableVersion), (override));
 };
 
-// records whether installation was requested
+// Contract fidelity: install() returns only FirmwareUpdateResult values.
+// Match the URL with StrEq(...), which compares content, not pointers.
 class MockFirmwareInstaller : public IFirmwareInstaller
 {
 public:
-    FirmwareUpdateResult result = FirmwareUpdateResult::Succeeded;
-
-    const char *lastFirmwareUrl = nullptr;
-    int installCalls = 0;
-
-    FirmwareUpdateResult install(const char *firmwareUrl) override
-    {
-        ++installCalls;
-        lastFirmwareUrl = firmwareUrl;
-        return result;
-    }
+    MOCK_METHOD(FirmwareUpdateResult, install, (const char *firmwareUrl), (override));
 };
 
-class MockClock : public IClock
+// A fake, not a mock: tests set the time directly and expect no calls.
+// Covers the full uint32_t range, so it wraps like the ESP8266's millis().
+class FakeClock : public IClock
 {
 public:
     uint32_t currentMs = 0;
 
-    uint32_t millis() const
+    uint32_t millis() const override
     {
         return currentMs;
     }
 };
+
+// Action for a successful version fetch: writes `version` into the
+// out-parameter and returns true.
+inline auto ReturnsVersion(const std::string &version)
+{
+    return ::testing::DoAll(::testing::SetArgReferee<0>(version), ::testing::Return(true));
+}

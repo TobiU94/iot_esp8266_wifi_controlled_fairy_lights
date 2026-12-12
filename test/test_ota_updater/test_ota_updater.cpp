@@ -1,349 +1,194 @@
-#include <unity.h>
+#include <cstdint>
+
+#include <gmock/gmock.h>
+
 #include "BuildInfo.h"
 #include "OtaUpdater.h"
 #include "../mocks/MockOtaDependencies.h"
+
+using ::testing::_;
+using ::testing::Mock;
+using ::testing::Return;
+using ::testing::StrEq;
+using ::testing::StrictMock;
 
 namespace
 {
     const char *FIRMWARE_URL = "https://example.test/firmware.bin";
     constexpr uint32_t CHECK_INTERVAL_MS = 100;
 
-    struct OtaUpdaterFixture
+    // Every test gets fresh doubles and a fresh updater. The StrictMocks turn
+    // any call a test did not expect (for example an install) into a failure.
+    class OtaUpdaterTest : public ::testing::Test
     {
+    protected:
         BuildInfo buildInfo{"1.2.3", "a1b2c3", "2026-01-01T12:00:00"};
-        MockVersionSource versionSource;
-        MockFirmwareInstaller firmwareInstaller;
-        MockClock clock;
+        StrictMock<MockVersionSource> versionSource;
+        StrictMock<MockFirmwareInstaller> firmwareInstaller;
+        FakeClock clock;
 
-        OtaUpdater updater;
-
-        OtaUpdaterFixture() : updater(
-                                  buildInfo,
-                                  FIRMWARE_URL,
-                                  versionSource,
-                                  firmwareInstaller,
-                                  clock,
-                                  CHECK_INTERVAL_MS) {};
+        OtaUpdater updater{
+            buildInfo,
+            FIRMWARE_URL,
+            versionSource,
+            firmwareInstaller,
+            clock,
+            CHECK_INTERVAL_MS};
     };
 }
 
-// TEST 00:
-void test_current_version_comes_from_build_info()
+// O0
+TEST_F(OtaUpdaterTest, CurrentVersionComesFromBuildInfo)
 {
-    OtaUpdaterFixture fixture;
-
-    TEST_ASSERT_EQUAL_STRING(
-        "1.2.3",
-        fixture.updater.getCurrentFirmwareVersion());
+    EXPECT_STREQ("1.2.3", updater.getCurrentFirmwareVersion());
 }
 
-// TEST 01:
-void test_check_for_updates_does_not_install_if_version_fetch_fails()
+// O1
+TEST_F(OtaUpdaterTest, CheckForUpdateDoesNotInstallIfVersionFetchFails)
 {
-    OtaUpdaterFixture fixture;
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(Return(false));
+    EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
-    fixture.versionSource.fetchSuccess = false;
-
-    fixture.updater.checkForUpdate();
-
-    TEST_ASSERT_EQUAL_INT(
-        1,
-        fixture.versionSource.fetchCalls);
-
-    TEST_ASSERT_EQUAL_INT(
-        0,
-        fixture.firmwareInstaller.installCalls);
+    updater.checkForUpdate();
 }
 
-// TEST 02
-void test_check_for_update_does_not_install_if_versions_match()
+// O2
+TEST_F(OtaUpdaterTest, CheckForUpdateDoesNotInstallIfVersionsMatch)
 {
-    OtaUpdaterFixture fixture;
+    // available version matches the updater's build info
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
-    // set availableVersion in MockVersionSource to match fixture.updater's buildinfo
-    fixture.versionSource.availableVersion = "1.2.3";
-
-    // calling checkForUpdates without triggering an update
-    // 1.) increments fetchCalls in MockVersionSource
-    // 2.) does NOT trigger an install, i.e., does NOT increment installCalls in MockFirmwareInstaller
-    fixture.updater.checkForUpdate();
-
-    TEST_ASSERT_EQUAL_INT(
-        1,
-        fixture.versionSource.fetchCalls);
-
-    TEST_ASSERT_EQUAL_INT(
-        0,
-        fixture.firmwareInstaller.installCalls);
+    updater.checkForUpdate();
 }
 
-// TEST 03:
-void test_check_for_update_triggers_install_if_version_mismatch()
+// O3
+TEST_F(OtaUpdaterTest, CheckForUpdateTriggersInstallIfVersionMismatch)
 {
-    OtaUpdaterFixture fixture;
+    // available version does NOT match the build info: install is triggered,
+    // and the firmware URL is passed down to the installer
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.4"));
+    EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+        .WillOnce(Return(FirmwareUpdateResult::Succeeded));
 
-    // set availableVersion in MockVersionSource to NOT match fixture.updater's buildinfo
-    fixture.versionSource.availableVersion = "1.2.4";
-
-    // calling checkForUpdates triggering an update
-    // 1.) increments fetchCalls in MockVersionSource
-    // 2.) DOES trigger an install, i.e., installCalls in MockFirmwareInstaller is incremented
-    fixture.updater.checkForUpdate();
-
-    // versionSource executed fetchAvailableVersion
-    TEST_ASSERT_EQUAL_INT(
-        1,
-        fixture.versionSource.fetchCalls);
-
-    // firmwareInstaller.install() was called
-    TEST_ASSERT_EQUAL_INT(
-        1,
-        fixture.firmwareInstaller.installCalls);
-
-    // firmware URL was passed down into firmwareInstaller
-    TEST_ASSERT_EQUAL_STRING(
-        FIRMWARE_URL,
-        fixture.firmwareInstaller.lastFirmwareUrl);
+    updater.checkForUpdate();
 }
 
-// TEST 04:
-// this test verifies what OtaUpdater.getUpdateStatus() reports if
-// retrieving the remote version fails (-> fetchAvailableVersion() return false)
-void test_update_status_reports_fetch_failure()
+// O4: what getUpdateStatus() reports if retrieving the remote version fails
+TEST_F(OtaUpdaterTest, UpdateStatusReportsFetchFailure)
 {
-    OtaUpdaterFixture fixture;
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(Return(false));
 
-    // set to mock .fetchAvailbleVersion() querying unsuccessfully (see Check 0)
-    fixture.versionSource.fetchSuccess = false;
+    const OtaStatus status = updater.getUpdateStatus();
 
-    const OtaStatus status = fixture.updater.getUpdateStatus();
-
-    // Check 0: status.querySucceeded must be false;
-    TEST_ASSERT_FALSE(status.querySucceeded);
-
-    // Check 1: getUpdateStatus failed; status.updateAvailable still at its default value (false)
-    TEST_ASSERT_FALSE(status.updateAvailable);
-
-    // Check 2: status.currentVersion was populated from .buildInfo member of OtaUpdater
-    TEST_ASSERT_EQUAL_STRING(
-        "1.2.3", // see firmwareVersion mocked into fixture.buildInfo
-        status.currentVersion.c_str());
-
-    // Check 3:  getUpdateStatus failed;
-    // status.availableVersion was not manipulated beyond its default value ("")
-    TEST_ASSERT_TRUE(status.availableVersion.empty());
+    EXPECT_FALSE(status.querySucceeded);
+    EXPECT_FALSE(status.updateAvailable);          // still at its default
+    EXPECT_EQ("1.2.3", status.currentVersion);     // from the build info
+    EXPECT_TRUE(status.availableVersion.empty());  // not touched by a failed query
 }
 
-// TEST 05:
-void test_update_status_reports_matching_version()
+// O5
+TEST_F(OtaUpdaterTest, UpdateStatusReportsMatchingVersion)
 {
-    OtaUpdaterFixture fixture;
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
-    fixture.versionSource.availableVersion = "1.2.3";
+    const OtaStatus status = updater.getUpdateStatus();
 
-    const OtaStatus status = fixture.updater.getUpdateStatus();
-
-    // Check 0: fetchAvailableVersion was called once
-    TEST_ASSERT_EQUAL_INT(
-        1,
-        fixture.versionSource.fetchCalls);
-
-    // Check 1: status.querySucceeded must be true
-    TEST_ASSERT_TRUE(status.querySucceeded);
-
-    // Check 2: status.updateAvailable must be false since versionSouce has same version as in buildInfo
-    TEST_ASSERT_FALSE(status.updateAvailable);
-
-    // Check 3: status.currentVersion was populated from .buildInfo member of OtaUpdater
-    TEST_ASSERT_EQUAL_STRING(
-        "1.2.3", // see initialization of otaUpdater
-        status.currentVersion.c_str());
-
-    // Check 4: getUpdateStatus executed successfully
-    TEST_ASSERT_EQUAL_STRING(
-        "1.2.3",
-        status.availableVersion.c_str());
-
-    // Check 5:
-    // all check went through, but no firmware upgrade was initiated since
-    // currentVersion and availableVersion are identical
-    // -> firmwareInstaller.install() was never hit
-    TEST_ASSERT_EQUAL_INT(
-        0,
-        fixture.firmwareInstaller.installCalls);
+    EXPECT_TRUE(status.querySucceeded);
+    EXPECT_FALSE(status.updateAvailable);
+    EXPECT_EQ("1.2.3", status.currentVersion);
+    EXPECT_EQ("1.2.3", status.availableVersion);
 }
 
-// TEST 06:
-void test_update_status_reports_available_update()
+// O6
+TEST_F(OtaUpdaterTest, UpdateStatusReportsAvailableUpdate)
 {
-    OtaUpdaterFixture fixture;
+    // Requesting the status only reports an update; it never installs one.
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.4"));
+    EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
-    fixture.versionSource.availableVersion = "1.2.4";
+    const OtaStatus status = updater.getUpdateStatus();
 
-    const OtaStatus status = fixture.updater.getUpdateStatus();
-
-    // Check 0: fetchAvailableVersion was called once
-    TEST_ASSERT_EQUAL_INT(
-        1,
-        fixture.versionSource.fetchCalls);
-
-    // Check 1: status.querySucceeded must be true
-    TEST_ASSERT_TRUE(status.querySucceeded);
-
-    // Check 2: status.updateAvailable must be false since versionSouce has same version as in buildInfo
-    TEST_ASSERT_TRUE(status.updateAvailable);
-
-    // Check 3: status.currentVersion was populated from .buildInfo member of OtaUpdater
-    TEST_ASSERT_EQUAL_STRING(
-        "1.2.3", // see initialization of otaUpdater
-        status.currentVersion.c_str());
-
-    // Check 4: getUpdateStatus executed successfully
-    TEST_ASSERT_EQUAL_STRING(
-        "1.2.4",
-        status.availableVersion.c_str());
-
-    // Check 5:
-    // all check went through, BUT this is just requesting the state!
-    // it DOES NOT actually trigger a firmware upgrade (yet)
-    // -> firmwareInstaller.install() was NOT called
-    TEST_ASSERT_EQUAL_INT(
-        0,
-        fixture.firmwareInstaller.installCalls);
+    EXPECT_TRUE(status.querySucceeded);
+    EXPECT_TRUE(status.updateAvailable);
+    EXPECT_EQ("1.2.3", status.currentVersion);
+    EXPECT_EQ("1.2.4", status.availableVersion);
 }
 
-// TEST 07:
-void test_periodic_check_does_not_run_before_interval()
+// O7
+TEST_F(OtaUpdaterTest, PeriodicCheckDoesNotRunBeforeInterval)
 {
-    OtaUpdaterFixture fixture;
+    clock.currentMs = 99; // elapsed time below the 100 ms interval
 
-    fixture.clock.currentMs = 99;
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).Times(0);
+    EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
-    fixture.updater.checkForUpdateIfDue();
-    // since mocked elapsed time did not hit 100 ms
-    // -> checkForUpdate is never called
-    // -> fetchAvailableVersion is never called
-    // -> MockVersionSource.fetchCalls was never incremented
-    // -> and, naturally, MockFirmwareInstaller.install() was never hit
-    TEST_ASSERT_EQUAL_INT(
-        0,
-        fixture.versionSource.fetchCalls);
-
-    TEST_ASSERT_EQUAL_INT(
-        0,
-        fixture.firmwareInstaller.installCalls);
+    updater.checkForUpdateIfDue();
 }
 
-// TEST 08:
-void test_periodic_check_does_not_run_at_exact_interval()
+// O8
+TEST_F(OtaUpdaterTest, PeriodicCheckDoesNotRunAtExactInterval)
 {
-    OtaUpdaterFixture fixture;
+    clock.currentMs = 100; // strict '>': exactly the interval is not due yet
 
-    fixture.clock.currentMs = 100;
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).Times(0);
+    EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
-    fixture.updater.checkForUpdateIfDue();
-    // since mocked elapsed time did not hit 100 ms
-    // -> checkForUpdate is never called
-    // -> fetchAvailableVersion is never called
-    // -> MockVersionSource.fetchCalls was never incremented
-    // -> and, naturally, MockFirmwareInstaller.install() was never hit
-    TEST_ASSERT_EQUAL_INT(
-        0,
-        fixture.versionSource.fetchCalls);
-
-    TEST_ASSERT_EQUAL_INT(
-        0,
-        fixture.firmwareInstaller.installCalls);
+    updater.checkForUpdateIfDue();
 }
 
-// TEST 09:
-void test_periodic_check_runs_after_interval()
+// O9
+TEST_F(OtaUpdaterTest, PeriodicCheckRunsAfterInterval)
 {
-    OtaUpdaterFixture fixture;
+    clock.currentMs = 101; // elapsed time exceeds the interval
 
-    fixture.clock.currentMs = 101;
-    fixture.versionSource.availableVersion = "1.2.3";
+    // versions match, so the check fetches but does not install
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
-    fixture.updater.checkForUpdateIfDue();
-    // since mocked elapsed exceeds 100 ms
-    // -> checkForUpdate IS called
-    // -> fetchAvailableVersion IS called
-    // -> MockVersionSource.fetchCalls IS incremented
-    // -> but since we mocked availableVersion to match have-version
-    //  MockFirmwareInstaller.install() was never hit
-    TEST_ASSERT_EQUAL_INT(
-        1,
-        fixture.versionSource.fetchCalls);
-
-    TEST_ASSERT_EQUAL_INT(
-        0,
-        fixture.firmwareInstaller.installCalls);
+    updater.checkForUpdateIfDue();
 }
 
-// TEST 10:
-void test_manual_check_bypasses_interval()
+// O10
+TEST_F(OtaUpdaterTest, ManualCheckBypassesInterval)
 {
-    OtaUpdaterFixture fixture;
-    fixture.clock.currentMs = 99;
-    fixture.versionSource.availableVersion = "1.2.3";
+    clock.currentMs = 99;
 
-    fixture.updater.checkForUpdateNow();
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
-    TEST_ASSERT_EQUAL_INT(
-        1,
-        fixture.versionSource.fetchCalls);
-
-    TEST_ASSERT_EQUAL_INT(
-        0,
-        fixture.firmwareInstaller.installCalls);
+    updater.checkForUpdateNow();
 }
 
-// TEST 11:
-void test_periodic_check_preserves_rollover_safe_elapsed_time()
+// O11
+TEST_F(OtaUpdaterTest, PeriodicCheckPreservesRolloverSafeElapsedTime)
 {
-    OtaUpdaterFixture fixture;
-
     const uint32_t timeNearRollover = UINT32_MAX - 10u;
 
-    // first version check occurs shortly before the uint32_t timer wraps around
-    fixture.clock.currentMs = timeNearRollover;
-    fixture.versionSource.availableVersion = "1.2.3";
+    // The first check happens shortly before the uint32_t timer wraps around.
+    // now - _lastCheckMs (still 0) is far beyond the interval: fetch.
+    clock.currentMs = timeNearRollover;
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    updater.checkForUpdateIfDue();
+    Mock::VerifyAndClearExpectations(&versionSource);
 
-    fixture.updater.checkForUpdateIfDue();
+    // The clock has wrapped. Only 31 ms have elapsed since timeNearRollover,
+    // although _lastCheckMs is a huge number: no check yet. With no
+    // expectation set, the StrictMock fails on any fetch.
+    clock.currentMs = 20;
+    updater.checkForUpdateIfDue();
+    Mock::VerifyAndClearExpectations(&versionSource);
 
-    // "now" (timeNearRollover) - _lastCheckMs (still at default 0) >> _checkIntervalMs
-    // fetchAvailableVersion path is triggered
-    TEST_ASSERT_EQUAL_INT(
-        1,
-        fixture.versionSource.fetchCalls);
-
-    // Mock that the clock has now wrapped. The elapsed time since timeNearRollover is
-    // only 31 ms (although _lastCheckMs will be some huge number).
-    // So, another check MUST NOT happen yet, i.e., fetchCalls did not grow any further!
-    fixture.clock.currentMs = 20;
-
-    fixture.updater.checkForUpdateIfDue();
-
-    TEST_ASSERT_EQUAL_INT(
-        1,
-        fixture.versionSource.fetchCalls);
-
-    // Mock that the clock has evolved further.
-    // From timeNearRollover to 100 ms after rollover:
-    // 100 - (UINT32_MAX - 10)
-    // modulo(2^32)
-    // = 111 ms
-    // (which is greater than the 100 ms interval, so a second check should have occured)
-    // NOTE: as so fa never the condition for checkForUpdate() was true, _lastCheckMs was never change so far
-    fixture.clock.currentMs = 100;
-    fixture.updater.checkForUpdateIfDue();
-    TEST_ASSERT_EQUAL_INT(
-        2,
-        fixture.versionSource.fetchCalls);
+    // 100 ms after the wrap, (100 - (UINT32_MAX - 10)) mod 2^32 = 111 ms have
+    // elapsed, which exceeds the interval: the second check runs.
+    clock.currentMs = 100;
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    updater.checkForUpdateIfDue();
 }
 
-// TEST 12:
-void test_installer_result_is_not_confused_with_version_decision()
+// O12: the installer's result does not change the version decision
+TEST_F(OtaUpdaterTest, InstallerResultIsNotConfusedWithVersionDecision)
 {
     const FirmwareUpdateResult results[] = {
         FirmwareUpdateResult::Failed,
@@ -352,85 +197,52 @@ void test_installer_result_is_not_confused_with_version_decision()
 
     for (const FirmwareUpdateResult result : results)
     {
-        OtaUpdaterFixture fixture;
-        fixture.versionSource.availableVersion = "1.2.4"; // in principle update is available
-        fixture.firmwareInstaller.result = result;
-
-        fixture.updater.checkForUpdate();
-
-        TEST_ASSERT_EQUAL_INT(
-            1,
-            fixture.versionSource.fetchCalls);
-
-        TEST_ASSERT_EQUAL_INT(
-            1,
-            fixture.firmwareInstaller.installCalls);
-
-        // firmware URL got passed down to installer in either cases
-        TEST_ASSERT_EQUAL_STRING(
+        // One set of fresh doubles per iteration (the fixture's members stay
+        // unused here). PR 2 turns this loop into a parameterized test.
+        StrictMock<MockVersionSource> localVersionSource;
+        StrictMock<MockFirmwareInstaller> localInstaller;
+        FakeClock localClock;
+        OtaUpdater localUpdater{
+            buildInfo,
             FIRMWARE_URL,
-            fixture.firmwareInstaller.lastFirmwareUrl);
+            localVersionSource,
+            localInstaller,
+            localClock,
+            CHECK_INTERVAL_MS};
+
+        // an update is available in principle
+        EXPECT_CALL(localVersionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.4"));
+        // the firmware URL is passed down to the installer in every case
+        EXPECT_CALL(localInstaller, install(StrEq(FIRMWARE_URL))).WillOnce(Return(result));
+
+        localUpdater.checkForUpdate();
     }
 }
 
-// TEST 13:
-void test_manual_check_does_not_reset_periodic_check_timer()
+// O13
+TEST_F(OtaUpdaterTest, ManualCheckDoesNotResetPeriodicCheckTimer)
 {
-    OtaUpdaterFixture fixture;
+    // Establish the periodic check timestamp at 101 ms.
+    clock.currentMs = 101;
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    updater.checkForUpdateIfDue();
+    Mock::VerifyAndClearExpectations(&versionSource);
 
-    fixture.versionSource.availableVersion = "1.2.3";
+    // A manual check fetches immediately, but must not update the periodic
+    // check timestamp.
+    clock.currentMs = 150;
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    updater.checkForUpdateNow();
+    Mock::VerifyAndClearExpectations(&versionSource);
 
-    // Establish the periodic check timestamp 101 ms
-    fixture.clock.currentMs = 101;
-    fixture.updater.checkForUpdateIfDue();
+    // Exactly 100 ms after the periodic check at 101 ms: not due (strict '>').
+    // Kept one to one with the original, which asserted here without calling
+    // checkForUpdateIfDue(); PR 2 adds the call.
+    clock.currentMs = 201;
+    Mock::VerifyAndClearExpectations(&versionSource);
 
-    TEST_ASSERT_EQUAL_INT(
-        1,
-        fixture.versionSource.fetchCalls);
-
-    // Manual check should fetch immediately, but must not update
-    // the periodic check timestamp
-    fixture.clock.currentMs = 150;
-    fixture.updater.checkForUpdateNow();
-    TEST_ASSERT_EQUAL_INT(
-        2,
-        fixture.versionSource.fetchCalls);
-
-    // Exactly 100 after the periodic check at 101 ms.
-    // Strict '>' means fetch is not due yet
-    fixture.clock.currentMs = 201;
-    TEST_ASSERT_EQUAL_INT(
-        2,
-        fixture.versionSource.fetchCalls);
-
-    // 101 ms after the periodic check at 101 ms.
-    // This should trigger the next periodic check.
-    fixture.clock.currentMs = 202;
-    fixture.updater.checkForUpdateIfDue();
-    TEST_ASSERT_EQUAL_INT(
-        3,
-        fixture.versionSource.fetchCalls);
-}
-
-// Run test suite
-int main(int, char **)
-{
-    UNITY_BEGIN();
-
-    RUN_TEST(test_current_version_comes_from_build_info);                     // TEST 00
-    RUN_TEST(test_check_for_updates_does_not_install_if_version_fetch_fails); // TEST 01
-    RUN_TEST(test_check_for_update_does_not_install_if_versions_match);       // TEST 02
-    RUN_TEST(test_check_for_update_triggers_install_if_version_mismatch);     // TEST 03
-    RUN_TEST(test_update_status_reports_fetch_failure);                       // TEST 04
-    RUN_TEST(test_update_status_reports_matching_version);                    // TEST 05
-    RUN_TEST(test_update_status_reports_available_update);                    // TEST 06
-    RUN_TEST(test_periodic_check_does_not_run_before_interval);               // TEST 07
-    RUN_TEST(test_periodic_check_does_not_run_at_exact_interval);             // TEST 08
-    RUN_TEST(test_periodic_check_runs_after_interval);                        // TEST 09
-    RUN_TEST(test_manual_check_bypasses_interval);                            // TEST 10
-    RUN_TEST(test_periodic_check_preserves_rollover_safe_elapsed_time);       // TEST 11
-    RUN_TEST(test_installer_result_is_not_confused_with_version_decision);    // TEST 12
-    RUN_TEST(test_manual_check_does_not_reset_periodic_check_timer);          // TEST 13
-
-    return UNITY_END();
+    // 101 ms after the periodic check at 101 ms: the next periodic check runs.
+    clock.currentMs = 202;
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    updater.checkForUpdateIfDue();
 }
