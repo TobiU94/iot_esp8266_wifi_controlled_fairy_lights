@@ -1,0 +1,114 @@
+# CLAUDE.md
+
+ESP8266 (NodeMCU v2) firmware for WiFi-controlled fairy light bottle lamps: a
+relay switched over HTTP, Wi-Fi set up through a WiFiManager captive portal,
+and unattended over-the-air (OTA) updates from GitHub Releases. Built with
+PlatformIO (Arduino framework).
+
+## Governing documents: read before changing anything
+
+- [.specify/memory/constitution.md](.specify/memory/constitution.md) holds the
+  binding rules. It wins over every other document, this one included. Its
+  Sync Impact Report (the comment at the top) lists open follow-ups.
+- [CONTRIBUTING.md](CONTRIBUTING.md) explains the branching model, the
+  workflow, the PR evidence template and releases.
+- [README.md](README.md) describes versioning and the release flow.
+
+The constitution's key consequence: **every merge into `main` is installed by
+OTA on lamps in the field, with nobody present.** A broken OTA path can leave
+a lamp unrecoverable without a USB cable.
+
+## Commands
+
+Inside the dev container, `pio` is on `PATH`. Outside it, prefix the commands
+with `uv run` (PlatformIO is pinned in `uv.lock`).
+
+```bash
+pio test -e native            # host-side unit tests (Unity), ~10 s, no hardware
+pio run -e nodemcuv2-release  # ESP8266 firmware build, as CI builds it
+actionlint                    # check GitHub Actions workflows (also runs as pre-push hook)
+OTA_CHECK_INTERVAL_MS=60000 pio run -e nodemcuv2-debug -t upload   # debug build needs this variable
+pio device monitor --baud 115200
+```
+
+CI runs `actionlint`, `pio test -e native` and `pio run -e nodemcuv2-release`.
+Run the same before opening a PR. The release build gets `FIRMWARE_VERSION`,
+`GIT_COMMIT_HASH` and `BUILD_TIMESTAMP` from CI; locally they are empty.
+
+## Architecture
+
+Core logic is separated from the hardware by contracts, so it runs in native
+tests (constitution Principle I):
+
+| Layer | Files | Rules |
+|---|---|---|
+| Contracts | `lib/Hal/IHal.h`, `lib/OtaUpdater/OtaDependencies.h` (`IVersionSource`, `IFirmwareInstaller`, `IClock`) | Plain C++, no Arduino headers |
+| Core logic | `lib/RelayController/`, `lib/OtaUpdater/` | Depends only on contracts; `std::string`, not Arduino `String`; must compile with `-e native` |
+| Adapters | `lib/Hal/Esp8266Hal.h`, `lib/Esp8266Ota/`, `lib/LightWebServer/` | ESP8266/Arduino code; never included by native tests |
+| Composition | `src/main.cpp` | Constructs the adapters and injects them by reference |
+| Config | `include/ota_config.h` (update URLs, check interval), `include/BuildInfo.h` (version macros) | |
+| Tests | `test/test_*/`, mocks in `test/mocks/` | Unity; mocks must honor the contracts |
+
+- **HTTP endpoints:** they're listed in `LightWebServer.h`. They are
+  unauthenticated and can switch the relay or trigger an OTA check.
+- **Relay state:** it is the *commanded* state (there is no feedback). Never
+  present it as measured.
+- **Wi-Fi credentials:** they live in the device's flash, set through the
+  WiFiManager portal (`FairyLight-Setup`). `include/secrets.h` is gitignored
+  and not used by the code; never commit it or any other secret.
+- **`loop()` must not block:** HTTP, mDNS and Wi-Fi share it. Use `IClock`
+  with overflow-safe interval arithmetic, not `delay()`.
+
+## Code style
+
+Follow the surrounding code:
+- Allman braces and 4-space indents.
+- `#pragma once` in headers.
+- Interfaces prefixed with `I`, and private members prefixed with `_`.
+- Dependencies are injected as references that the class doesn't own.
+
+## Workflow
+
+- **Spec first.** Behavioral changes start with a Spec Kit spec:
+  `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks`
+  → `/speckit-analyze` → `/speckit-implement`. Use `/speckit-assess-*` to
+  assess an idea first, and `/speckit-bug-*` for bugs.
+- **Test-first.** The Bug Triage skills add tests together with the fix, but
+  Principle VI still requires a native test that fails because of the bug
+  *first*.
+- **Branches.** Create every branch from an up-to-date `develop`:
+  `feature/<NNN>-<short-name>` for spec-driven work, `feature/<short-name>`
+  otherwise. Hotfixes branch from `main`.
+- **Commits.** Use Conventional Commits (`feat:`, `fix:`, `docs:`, `ci:`,
+  `build:`, `test:`…), in small commits that contain only the intended
+  changes.
+- **Pull requests only.** Rulesets block direct pushes to `develop` and
+  `main`. The required check is `test-and-build`, and branches must be up to
+  date with their base.
+- **CI runs on pull requests.** Pushes to work branches don't run CI; open a
+  draft PR (`gh pr create --base develop --draft`) for early feedback.
+- **The project owner merges.** Open the PR with `gh`, report when it is
+  ready, and do not merge it yourself.
+- **Evidence.** PR descriptions follow the template in CONTRIBUTING.md and
+  keep the evidence types apart: native test, firmware build, board upload,
+  on-device check. Say what was *not* run. A passing build is not working
+  hardware, and a USB flash is not an OTA update.
+
+## Pitfalls in this checkout
+
+- **CRLF noise.** Many source files under `lib/`, `src/`, `test/` and
+  `include/` show as modified, but only their line endings differ (CRLF in
+  the working tree, LF in git). Never commit that. Check with
+  `git diff --ignore-cr-at-eol`, and stage only the files you changed.
+- **Executable bit.** `core.filemode` is `false`. For a new script or hook,
+  run `chmod +x` *and* `git add --chmod=+x`. Git skips a hook that isn't
+  executable on disk.
+- **Untracked work belongs to the owner.** That includes `dev_process/`,
+  `feature_backlog/`, `remote_control_app/`, `HOME_ASSISTANT_MQTT_INTEGRATION.md`,
+  coverage reports and `TODO` (gitignored). Leave them alone unless asked.
+  The same goes for local `git stash` entries, which hold paused work.
+- **Third-party action outputs.** actionlint doesn't check the outputs of
+  third-party actions (for example `mathieudutour/github-tag-action` in the
+  release steps). Review those references by hand.
+- **Release steps.** The tag and release steps in `ci.yml` run only for a
+  push to `main`; don't widen that condition.
