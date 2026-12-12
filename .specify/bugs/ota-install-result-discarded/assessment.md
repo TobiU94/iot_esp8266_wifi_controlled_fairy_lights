@@ -10,8 +10,9 @@
 - **Severity**: medium. See "Severity rationale".
 - **Branch**: `feature/ota-install-result-discarded` (from `develop` at `6da75b0`)
 - **Scope** (owner decisions, see "Decisions"): firmware fix; `/ota/status` reports the last
-  install attempt (outcome and error text) and the last check (outcome and age), also in a
-  503 JSON body; installer contract changes; README update.
+  install attempt (outcome and error text), also in a 503 JSON body; installer contract
+  changes; README update. The last-check record (D3) was moved out to a spec:
+  `feature_backlog/ota_check_observability.md`.
 
 ## Report (verbatim or summarized)
 
@@ -135,8 +136,8 @@ Medium rather than high:
 ## Proposed Remediation
 
 **Preferred** (shaped by the owner's decisions, see "Decisions" below): keep the outcome of
-the last install attempt **and** of the last check in `OtaUpdater`, in RAM, and report both
-in `/ota/status`, also when the live `version.txt` fetch fails.
+the last install attempt in `OtaUpdater`, in RAM, and report it in `/ota/status`, also when
+the live `version.txt` fetch fails.
 
 1. **Installer contract** (`OtaDependencies.h`, D1): `install()` returns a small struct
    instead of the bare enum, for example
@@ -151,17 +152,9 @@ in `/ota/status`, also when the live `version.txt` fetch fails.
    `"` and `\`, is replaced (for example with `?`), so the web layer can print it into
    JSON without escaping logic. Sanitizing in the core makes it natively testable. Only a
    new install attempt overwrites it (D2); checks that install nothing leave it alone.
-4. **Core: check outcome** (`OtaUpdater`, D3): `checkForUpdate()` records how it ended
-   (`fetchFailed`, `invalidVersion`, `upToDate`, `updateFound`) and the `IClock` time of
-   the check. Both the periodic check and `checkForUpdateNow()` record it;
-   `getUpdateStatus()` (the live query behind `/ota/status`) does **not**, so looking at
-   the status never overwrites what it reports. The age is computed on request as
-   `_clock.millis() - lastCheckMs` with unsigned wrap-around, like the periodic timer. The
-   periodic check runs at least once per interval (24 h), far below the 49.7-day wrap, so
-   the age is unambiguous. Before the first check: `none` and no age.
-5. **`OtaStatus`** gets the four values. `getUpdateStatus()` fills them whether or not its
-   live fetch succeeds.
-6. **`/ota/status`** (`LightWebServer.cpp`, D4, D5): one JSON builder for both cases. Live
+4. **`OtaStatus`** gets the install outcome and the error text. `getUpdateStatus()` fills
+   them whether or not its live fetch succeeds. `getUpdateStatus()` never changes them.
+5. **`/ota/status`** (`LightWebServer.cpp`, D4, D5): one JSON builder for both cases. Live
    fetch OK → 200 as today; live fetch failed → **503 with the same JSON body**
    (`available: null`, `availableValid: false`, `updateAvailable: false`) instead of plain
    text. New fields as nested objects:
@@ -175,22 +168,16 @@ in `/ota/status`, also when the live `version.txt` fetch fails.
      "lastInstall": {
        "result": "failed",
        "error": "File Not Found (404)"
-     },
-     "lastCheck": {
-       "result": "updateFound",
-       "agoMs": 3600000
      }
    }
    ```
 
    `lastInstall.result`: `none` | `failed` | `noUpdate` | `succeeded`;
    `lastInstall.error`: string or `null` (`null` unless `failed`).
-   `lastCheck.result`: `none` | `fetchFailed` | `invalidVersion` | `upToDate` |
-   `updateFound`; `lastCheck.agoMs`: integer or `null` (`null` when `none`).
-   The response buffer must grow (see Risks).
-7. **README**: document the new fields, the 503 body, and that everything is "since boot"
-   (a successful install reboots, so `succeeded` is normally never seen, and
-   `updateFound` is normally followed by `failed` or a reboot).
+   The nested layout leaves room for a later `"lastCheck": { ... }` object (D3, moved to a
+   spec) without changing existing fields. The response buffer must grow (see Risks).
+6. **README**: document the new fields, the 503 body, and that the value is "since boot"
+   (a successful install reboots, so `succeeded` is normally never seen).
 
 **Alternatives** (considered with the owner, not chosen):
 
@@ -200,11 +187,9 @@ in `/ota/status`, also when the live `version.txt` fetch fails.
   needed, but the meanings of the codes live in the ESP8266 core.
 - Reset `lastInstall` on every check (D2 option B): a quiet or failed check would wipe the
   evidence of a failed install.
-- `lastCheck` without a time, or out of scope (D3 options A, B).
 - Plain-text 503 (D4 option A), or always 200 with a flag (D4 option C, reverses the C1
   decision that "unreachable" is a 503).
-- Flat fields `lastInstall`, `lastInstallError`, `lastCheck`, `lastCheckAgoMs`
-  (D5 option A).
+- Flat fields `lastInstall`, `lastInstallError` (D5 option A).
 - Separate endpoint, persistence across reboots: rejected (spec territory, see Risks).
 
 **Files likely to change**:
@@ -220,22 +205,18 @@ in `/ota/status`, also when the live `version.txt` fetch fails.
 
 **Tests to add or update** (native, written first and failing, Principle VI):
 
-- Before any check: status reports `lastInstall` "none" (no error) and `lastCheck` "none"
-  (no age).
+- Before any check: status reports `lastInstall` "none" (no error).
 - **The failing-first test:** update available, installer returns `Failed` with an error
   text → `getUpdateStatus()` reports `failed` and that text. Parameterized over `Failed`,
   `NoUpdate`, `Succeeded` (error empty for the last two). Extends O12.
 - Error sanitizing: text over 64 characters is cut to 64; `"`, `\`, control characters
   and non-ASCII bytes are replaced; an empty error on `Failed` stays empty.
-- D2: after a failed install, a later check ending in `fetchFailed`, `invalidVersion` or
-  `upToDate` leaves `lastInstall` unchanged; a new install attempt overwrites it.
-- D3: each check ending is recorded (`fetchFailed`, `invalidVersion` for the invalid
-  rows, `upToDate` for same and older, `updateFound` for newer), for both
-  `checkForUpdateNow()` and `checkForUpdateIfDue()`; a periodic check that isn't due
-  records nothing.
-- D3: `getUpdateStatus()` doesn't change `lastCheck`, even though it fetches.
-- D3: the age is `now - lastCheckMs`, including across the `uint32_t` wrap (check at
-  `UINT32_MAX - 10`, status at `20` → age 31).
+- D2: after a failed install, a later check that installs nothing (fetch failed, invalid
+  `version.txt`, same or older version) leaves `lastInstall` unchanged; a new install
+  attempt overwrites it.
+- Both `checkForUpdateNow()` and `checkForUpdateIfDue()` record the outcome (they share
+  `checkForUpdate()`, so one test per path is enough).
+- `getUpdateStatus()` never changes `lastInstall`, and never installs.
 - D4: the stored values are reported when the live fetch in `getUpdateStatus()` fails.
 - Existing `UpdateStatusTest` and decision rows keep passing; their mocks return the new
   struct.
@@ -244,16 +225,19 @@ in `/ota/status`, also when the live `version.txt` fetch fails.
 
 ## Risks & Considerations
 
-- **Scope grew beyond C2** (owner decisions D1, D3, D4): a contract change, a second
-  stored state with a time, and a changed 503 body. It stays a bug fix because it adds
-  reporting only, on an existing endpoint, and changes no update policy (what is installed,
-  when, or how often). Retry behavior, persistence and a real-time timestamp stay out; they
-  are update policy or new stored state and need a spec.
+- **Scope grew beyond the plain C2 fix** (owner decisions D1, D4): a contract change and a
+  changed 503 body. It stays a bug fix because both serve "don't throw away the install
+  result", add reporting only on an existing endpoint, and change no update policy (what is
+  installed, when, or how often). The last-check record (D3), retry behavior, persistence
+  across reboots and real-time timestamps are new behavior or update policy and go through
+  a spec (`feature_backlog/ota_check_observability.md`).
 - **Response buffer.** The current 256-byte stack buffer won't fit the nested JSON with a
-  64-character error and a version of up to 32 characters (about 370 bytes for the longest
-  response with a 32-character `current`, measured with a mock-up of the layout). Size it from the format and the known maxima at compile time,
-  as `/ota/config` does, and keep the overflow guard that answers 500. Mind the ESP8266's
-  4 KB stack; a buffer around 512 bytes is fine, a `static` buffer is the alternative.
+  64-character error and a version of up to 32 characters (about 290 bytes for the
+  longest response with a 32-character `current`, measured with a mock-up of the layout).
+  Size it from the format and the known maxima at compile time, as `/ota/config` does, so
+  the later `lastCheck` object can't overflow it unnoticed, and keep the overflow guard
+  that answers 500. Mind the ESP8266's 4 KB stack; a buffer around 384 bytes is fine, a
+  `static` buffer is the alternative.
 - **The running version's length isn't bounded.** `current` comes from `FIRMWARE_VERSION`
   (CI or the `0.0.0-dev` fallback). The size calculation must use `strlen()` of it, not
   an assumed maximum.
@@ -267,11 +251,13 @@ in `/ota/status`, also when the live `version.txt` fetch fails.
   other unauthenticated data (C6).
 - **RAM only.** Everything resets on reboot, including the reboot after a successful
   install. A lamp that is power-cycled daily (G4) has its first check only after 24 h of
-  uptime, so it may always show `none`. That is G4's problem, not this fix's.
+  uptime, so it may always show `none`. That is G4's problem, not this fix's; G4 is part of
+  the backlog note `ota_check_observability.md`.
 - **Firmware change reaches every lamp by OTA.** It touches the OTA path. Per the Safety
   section the fix needs an on-device check: a full OTA cycle (N → N+1) still works, and a
   forced failure (for example `FIRMWARE_URL` pointing at a missing asset in a debug build)
-  shows `failed` with the 404 text, `lastCheck` `updateFound` and a growing `agoMs`. The PR
+  shows `lastInstall` `failed` with the 404 text, also when `version.txt` is unreachable
+  (503 body). The PR
   must say which of these ran.
 - **Retry behavior is unchanged on purpose.** A failed install is retried at the next
   check.
@@ -288,18 +274,18 @@ Each question was explained with options and a recommendation; the owner chose:
 - **D2, keeping the result: keep until the next install attempt** (as recommended).
   `lastInstall` is "the last install attempt since boot"; checks that install nothing
   don't clear it, so a failure can't vanish silently.
-- **D3, check outcome: record it, with the time since the check** (recommended: out of
-  scope). Defaults stated to the owner and not objected to: the periodic check and
-  `/ota/check-now` count as checks, `/ota/status` does not; the time is uptime-based
-  (`IClock`), since the lamp has no real-time clock.
+- **D3, check outcome: moved to a spec.** First chosen: record it with the time since the
+  check (recommended then: out of scope). On review the owner moved it out of this bug:
+  C2 is about the install result being discarded, while a last-check record is new
+  behavior, and its open questions (uptime vs. real time, persistence, G4's first-check
+  timing) are product decisions. Recorded with the defaults discussed in
+  `feature_backlog/ota_check_observability.md`, for `/speckit-specify`.
 - **D4, unreachable `version.txt`: 503 with the JSON body** (as recommended). The status
   code keeps the C1 meaning (unreachable = 503, invalid = 200 with
   `availableValid: false`, valid = 200).
-- **D5, field layout: nested objects** `lastInstall { result, error }` and
-  `lastCheck { result, agoMs }` (recommended: flat fields). Values as proposed:
-  `lastInstall.result` `none | failed | noUpdate | succeeded`, `lastCheck.result`
-  `none | fetchFailed | invalidVersion | upToDate | updateFound`. `upToDate` instead of
-  `noUpdate` keeps a check's "nothing newer" apart from the server's 304 (`noUpdate`).
+- **D5, field layout: nested objects**, `lastInstall { result, error }` (recommended: flat
+  fields). Values: `lastInstall.result` `none | failed | noUpdate | succeeded`. A later
+  `lastCheck { ... }` object (D3) fits next to it without changing existing fields.
 
 ## Open Questions
 
