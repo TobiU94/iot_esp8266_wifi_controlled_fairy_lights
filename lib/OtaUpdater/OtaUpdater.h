@@ -1,10 +1,33 @@
 #pragma once
 
+#include <cstddef> // for std::size_t
 #include <cstdint> // for uint32_t
 #include <string>
 
 #include "BuildInfo.h"
 #include "OtaDependencies.h"
+
+enum class LastInstallResult
+{
+    None, // no install attempted since boot
+    Failed,
+    NoUpdate,
+    Succeeded
+};
+
+// Outcome of the last install attempt since boot, kept in RAM only. A check
+// that installs nothing leaves it unchanged; only the next attempt replaces it.
+struct LastInstall
+{
+    static constexpr std::size_t MAX_ERROR_LENGTH = 64;
+
+    LastInstallResult result = LastInstallResult::None;
+    // The installer's reason if result is Failed, else empty. At most
+    // MAX_ERROR_LENGTH characters, printable ASCII only, without '"' and '\'
+    // (each other character is replaced by '?'), so it can be written into
+    // JSON as it is.
+    std::string error;
+};
 
 struct OtaStatus
 {
@@ -16,6 +39,8 @@ struct OtaStatus
     // False if the query failed, or if version.txt was invalid (constitution
     // Principle II): then updateAvailable is false too.
     bool availableValid;
+    // Stored, not live: reported even if the query failed.
+    LastInstall lastInstall;
 };
 
 class OtaUpdater
@@ -53,4 +78,6 @@ private:
 
     uint32_t _checkIntervalMs;
     uint32_t _lastCheckMs = 0;
+
+    LastInstall _lastInstall;
 };
