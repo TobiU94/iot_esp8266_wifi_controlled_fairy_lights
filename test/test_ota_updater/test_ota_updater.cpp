@@ -71,10 +71,27 @@ namespace ota_cases
     {
         *os << "{nowMs=" << c.nowMs << ", due=" << c.due << "}";
     }
+
+    // ---- Periodic check: is it due, counted from an earlier check? ---------
+
+    struct ElapsedCase
+    {
+        uint32_t lastCheckMs;
+        uint32_t nowMs;
+        bool due;
+        const char *name;
+    };
+
+    void PrintTo(const ElapsedCase &c, std::ostream *os)
+    {
+        *os << "{lastCheckMs=" << c.lastCheckMs << ", nowMs=" << c.nowMs
+            << ", due=" << c.due << "}";
+    }
 }
 
 using ota_cases::DecisionCase;
 using ota_cases::DueCase;
+using ota_cases::ElapsedCase;
 using ota_cases::StatusCase;
 
 namespace
@@ -118,6 +135,10 @@ namespace
     };
 
     class PeriodicCheckDueTest : public OtaUpdaterTest, public WithParamInterface<DueCase>
+    {
+    };
+
+    class ElapsedSinceLastCheckTest : public OtaUpdaterTest, public WithParamInterface<ElapsedCase>
     {
     };
 
@@ -246,10 +267,53 @@ INSTANTIATE_TEST_SUITE_P(
     Interval,
     PeriodicCheckDueTest,
     Values(
+        DueCase{0, false, "at_0ms_not_due"},
+        DueCase{1, false, "at_1ms_not_due"},
         DueCase{99, false, "at_99ms_not_due"},   // O7
         DueCase{100, false, "at_100ms_not_due"}, // O8: exactly the interval
-        DueCase{101, true, "at_101ms_due"}),     // O9
+        DueCase{101, true, "at_101ms_due"},      // O9
+        DueCase{UINT32_MAX, true, "at_uint32_max_due"}),
     RowName<DueCase>);
+
+// New in PR 2 (boundaries of O11 and O13): the elapsed time since the last
+// periodic check decides, computed with unsigned wrap-around, so a check
+// shortly before the uint32_t timer wraps is followed by the next one exactly
+// one interval later, not earlier and not never.
+TEST_P(ElapsedSinceLastCheckTest, RunsOnlyAfterIntervalSinceLastCheck)
+{
+    const ElapsedCase &c = GetParam();
+
+    // Establish the last periodic check (due: more than 100 ms after 0).
+    clock.currentMs = c.lastCheckMs;
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    updater.checkForUpdateIfDue();
+    Mock::VerifyAndClearExpectations(&versionSource);
+
+    clock.currentMs = c.nowMs;
+    if (c.due)
+    {
+        EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    }
+    else
+    {
+        EXPECT_CALL(versionSource, fetchAvailableVersion(_)).Times(0);
+    }
+    EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
+
+    updater.checkForUpdateIfDue();
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Interval,
+    ElapsedSinceLastCheckTest,
+    Values(
+        ElapsedCase{101, 201, false, "last_101_now_201_not_due"},
+        ElapsedCase{101, 202, true, "last_101_now_202_due"},
+        // Last check 10 ms before the wrap; elapsed = (now - last) mod 2^32.
+        ElapsedCase{UINT32_MAX - 10u, UINT32_MAX - 5u, false, "rollover_elapsed_5_not_due"},
+        ElapsedCase{UINT32_MAX - 10u, 89, false, "rollover_elapsed_100_not_due"},
+        ElapsedCase{UINT32_MAX - 10u, 90, true, "rollover_elapsed_101_due"}),
+    RowName<ElapsedCase>);
 
 // O10
 TEST_F(OtaUpdaterTest, ManualCheckBypassesInterval)
@@ -325,9 +389,10 @@ TEST_F(OtaUpdaterTest, ManualCheckDoesNotResetPeriodicCheckTimer)
     Mock::VerifyAndClearExpectations(&versionSource);
 
     // Exactly 100 ms after the periodic check at 101 ms: not due (strict '>').
-    // Kept one to one with the original, which asserted here without calling
-    // checkForUpdateIfDue(); PR 2 adds the call.
+    // With no expectation set, the StrictMock fails on any fetch. (The Unity
+    // original set the clock here but never called checkForUpdateIfDue().)
     clock.currentMs = 201;
+    updater.checkForUpdateIfDue();
     Mock::VerifyAndClearExpectations(&versionSource);
 
     // 101 ms after the periodic check at 101 ms: the next periodic check runs.
