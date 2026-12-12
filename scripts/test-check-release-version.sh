@@ -33,6 +33,24 @@ expect()
     fi
 }
 
+# expect_message <text> <description> <args...>: the check fails and its output
+# contains <text>. Pins the messages that tell the owner what went wrong.
+expect_message()
+{
+    text="$1"
+    description="$2"
+    shift 2
+    cases=$((cases + 1))
+    if sh "$check" "$@" >"$tmp_dir/out" 2>&1; then
+        failures=$((failures + 1))
+        echo "FAIL: $description (expected fail, got pass)"
+    elif ! grep -qF -- "$text" "$tmp_dir/out"; then
+        failures=$((failures + 1))
+        echo "FAIL: $description (output lacks '$text')"
+        sed 's/^/    /' "$tmp_dir/out"
+    fi
+}
+
 # --- format release: plain MAJOR.MINOR.PATCH, same rule as ReleaseVersion::parse
 expect pass "release 0.3.1" format release "0.3.1"
 expect pass "release 0.0.0" format release "0.0.0"
@@ -105,6 +123,11 @@ expect fail "version.txt missing" release-files "0.3.1" "$tmp_dir/missing.txt" "
 expect fail "tag without v prefix" release-files "0.3.1" "$tmp_dir/version-ok.txt" "0.3.1"
 expect fail "tag of another version" release-files "0.3.1" "$tmp_dir/version-ok.txt" "v0.3.2"
 expect fail "tag empty (no action output)" release-files "0.3.1" "$tmp_dir/version-ok.txt" ""
+
+# --- messages: an empty version (the tag action found no eligible commits)
+#     must say so, not just report a malformed version
+expect_message "nothing to release" "empty release version explains why" format release ""
+expect_message "nothing to release" "empty dev version explains why" format dev ""
 
 # --- usage errors
 expect fail "no arguments"
