@@ -3,6 +3,7 @@
 #include "LightWebServer.h"
 #include "RelayController.h"
 #include "OtaUpdater.h"
+#include "ReleaseVersion.h"
 #include "ota_config.h"
 #include "BuildInfo.h"
 
@@ -37,23 +38,35 @@ void LightWebServer::begin()
                 return ;
             }
 
-            // 1. Single source of truth for the response format
+            // 1. Single source of truth for the response format. "available" is
+            //    filled in below: a quoted release version, or null if version.txt
+            //    was invalid (raw remote text is never echoed into the JSON).
             static constexpr char jsonFormat[] =
                 "{\n"
                 "  \"current\": \"%s\",\n"
-                "  \"available\": \"%s\",\n"
+                "  \"available\": %s,\n"
+                "  \"availableValid\": %s,\n"
                 "  \"updateAvailable\": %s\n"
                 "}";
 
+            // A valid release version is digits and dots only, so it needs no
+            // JSON escaping, and it is at most ReleaseVersion::MAX_LENGTH long.
+            char availableJson[ReleaseVersion::MAX_LENGTH + 3] = "null"; // + 2 quotes + '\0'
+            if (status.availableValid)
+            {
+                snprintf(availableJson, sizeof(availableJson), "\"%s\"", status.availableVersion.c_str());
+            }
+
             // 2. Fixed-size stack buffer. It used to be sized by the length of the
             //    remote version.txt, so a long response could overflow the stack.
-            //    Esp8266VersionSource now reads at most 64 bytes of it, and the
-            //    running version comes from the build, so this is plenty.
+            //    Only a valid release version (at most 32 characters) is printed
+            //    now, and the running version comes from the build.
             char jsonBuffer[256];
 
             const int length = snprintf(jsonBuffer, sizeof(jsonBuffer), jsonFormat,
                                         status.currentVersion.c_str(),
-                                        status.availableVersion.c_str(),
+                                        availableJson,
+                                        status.availableValid ? "true" : "false",
                                         status.updateAvailable ? "true" : "false");
 
             if (length < 0 || static_cast<size_t>(length) >= sizeof(jsonBuffer))

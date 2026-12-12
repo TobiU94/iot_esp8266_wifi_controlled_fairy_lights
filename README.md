@@ -43,3 +43,23 @@ By default, any PR merged to `main` without special tags will trigger a **`PATCH
 * **Feature Branches (`feature/*`):** Once a pull request is open (a draft is enough), continuous integration tests the branch and builds binaries tagged with a `-dev.<run_number>` suffix (e.g., `0.1.1-dev.42`) for testing. No official release is created.
 * **Development Branch (`develop`):** Consolidates features and tests integration before tagging.
 * **Main Branch (`main`):** Official releases only. Merges to `main` auto-generate the official Git Tag (e.g., `v0.1.1`), `version.txt`, and GitHub Release assets.
+
+---
+
+### How a Lamp Decides to Install an Update
+
+Every check (every 24 hours, or `POST /ota/check-now`) reads `version.txt` from the latest GitHub release:
+
+* `version.txt` must be a plain release version `MAJOR.MINOR.PATCH` (e.g. `0.2.3`). Anything else is **invalid** and never installed: an empty file, a `v` prefix, a pre-release (`-dev.42`, `-rc.1`), build metadata (`+abc`), leading zeros, or more than 32 characters.
+* A lamp running a release installs only a **strictly newer** release, compared numerically (`1.10.0` is newer than `1.9.0`). It never downgrades.
+* A lamp running something that is not a release (a debug build, a local build without a version, or a `-dev.<run_number>` build flashed by hand) installs the current release, even if its number is lower.
+
+`GET /ota/status` shows the result of that rule without installing anything:
+
+| Situation | Response |
+| :--- | :--- |
+| `version.txt` unreachable | HTTP 503, `Unable to query firmware version` |
+| `version.txt` invalid | HTTP 200, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false}` |
+| `version.txt` valid | HTTP 200, e.g. `{"current": "0.2.2", "available": "0.2.3", "availableValid": true, "updateAvailable": true}` |
+
+The endpoint is unauthenticated, like all endpoints of the lamp.
