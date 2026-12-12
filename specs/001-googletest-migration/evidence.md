@@ -329,6 +329,13 @@ and O0 is unchanged).
   is empty: PR 2 changes only `test/` and `specs/`.
 - `actionlint`: pass.
 
+### CI (PR #50)
+
+- `test-and-build` **passed** in 49 s on commit `537b9c7`
+  (run 48955185230): **30 test cases: 30 succeeded in 16.2 s**, and the
+  `nodemcuv2-release` build succeeded. It passed again on `ef647bc`
+  (run 48955306962, 1 min 3 s).
+
 ### Board upload: not run
 
 ### On-device: not run
