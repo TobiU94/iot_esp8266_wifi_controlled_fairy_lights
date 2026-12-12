@@ -83,7 +83,7 @@ behavior change) don't need a spec. They still follow the branch and PR rules.
   `feat: add MQTT telemetry`, `test: cover relay toggle`,
   `docs: document lamp wiring`.
 - Only commit intended changes. Leave unrelated or untracked work alone.
-- Never commit `include/secrets.h` or other credentials.
+- Never commit credentials or other secrets.
 
 ### 4. Stay current with `develop`
 

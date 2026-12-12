@@ -1,5 +1,14 @@
 <!--
-Sync Impact Report:
+Sync Impact Report (1.0.1, 2026-12-12):
+- Version change: 1.0.0 -> 1.0.1 (PATCH: wording)
+- Modified principles: IV. Network Exposure and Credentials: dropped the
+  example of an untracked secrets header; the firmware no longer uses one
+  (Wi-Fi credentials come from the WiFiManager portal)
+- Added or removed sections: none
+- Templates reviewed: none affected
+- Follow-up TODOs: none new
+
+Sync Impact Report (1.0.0, 2026-12-11):
 - Version change: template (unversioned) -> 1.0.0 (initial ratification)
 - Modified principles: none (all placeholders replaced)
 - Added principles:
@@ -104,7 +113,7 @@ The device runs on a home network and exposes control and update endpoints.
 Wi-Fi credentials, broker passwords, and other secrets MUST NOT be committed,
 compiled into published release binaries, or written to logs or HTTP
 responses. Secrets live in device storage (for example the WiFiManager
-portal) or in untracked files such as `include/secrets.h`.
+portal) or in untracked files.
 
 Every new endpoint, topic, or service MUST document what it exposes, whether
 it changes device state, and who can reach it. Firmware MUST download updates
@@ -289,4 +298,4 @@ implementation. Reviews SHALL verify test coverage, failure behavior, OTA
 recoverability, secret handling, evidence labeling, documentation alignment,
 and preservation of existing work.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11
+**Version**: 1.0.1 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-12
