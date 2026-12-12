@@ -36,5 +36,10 @@
             }
         }
     },
-    "remoteUser": "vscode"
+    "remoteUser": "vscode",
+    // Allow opening USB serial adapters (/dev/ttyUSB*, major 188) passed
+    // through from the host, for flashing and the serial monitor. The device
+    // node itself must still be created after each start, e.g.
+    // sudo mknod /dev/ttyUSB0 c 188 0 && sudo chgrp dialout /dev/ttyUSB0 && sudo chmod 660 /dev/ttyUSB0
+    "runArgs": ["--device-cgroup-rule=c 188:* rmw"]
 }

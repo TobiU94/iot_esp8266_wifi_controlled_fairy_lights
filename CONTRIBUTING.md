@@ -239,6 +239,24 @@ the container, the USB serial port has to be passed through from the host. See
 [dev_process/how_to_flash.md](dev_process/how_to_flash.md) for flashing and
 serial monitor commands.
 
+The container is allowed to open USB serial adapters (`/dev/ttyUSB*`, device
+major 188; `runArgs` in `.devcontainer/devcontainer.json`), but Docker doesn't
+create the device node for an adapter that is passed through after the
+container started. Create it after each container start (the rule only takes
+effect after "Dev Containers: Rebuild Container"):
+
+```bash
+cat /sys/class/tty/ttyUSB*/dev          # e.g. 188:0 for ttyUSB0
+sudo mknod /dev/ttyUSB0 c 188 0         # use the numbers printed above
+sudo chgrp dialout /dev/ttyUSB0
+sudo chmod 660 /dev/ttyUSB0
+pio device list                         # the board should be listed
+```
+
+The rule grants access to USB serial adapters only. Don't use `--privileged`
+instead: it would give the container (with passwordless `sudo`) access to all
+host devices.
+
 Before every push, a git hook (`.githooks/pre-push`, enabled by the dev
 container) runs [actionlint](https://github.com/rhysd/actionlint) on the
 GitHub Actions workflows and stops the push if one is broken. Run it by hand
