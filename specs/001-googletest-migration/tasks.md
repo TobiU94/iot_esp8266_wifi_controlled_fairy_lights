@@ -162,13 +162,13 @@ FR-016, SC-004, SC-008).
 **Purpose**: Documentation (FR-014), firmware check (FR-012, SC-005), the pull
 request.
 
-- [ ] T019 [P] Update `CLAUDE.md`:
+- [X] T019 [P] Update `CLAUDE.md`:
   - In "Commands", change "(Unity)" to "(GoogleTest/GoogleMock)" and add the single-suite, single-test (`-f … -a "--gtest_filter=…"`) and shuffle (`-a "--gtest_shuffle" -a "--gtest_repeat=10"`) commands from contracts/test-harness.md.
   - In the Architecture table's "Tests" row, change "Unity" to "GoogleTest/GoogleMock; shared `main()` in `test/gtest_main.cpp`; StrictMock doubles in `test/mocks/`".
   - In "Pitfalls", add one line: "the exit status is the gate; PlatformIO's case count can undercount after a `GMOCK WARNING`, so keep runs warning-free" (research.md R5).
-- [ ] T020 [P] Update `CONTRIBUTING.md`. In section "5. Verify before opening a pull request", add how to run one suite or test, and state that tests use GoogleTest/GoogleMock with doubles in `test/mocks/` that must honor the contracts. Check `README.md` with `grep -n -i unity README.md`; change it only if it mentions Unity (it currently doesn't).
-- [ ] T021 Commit the documentation: stage `CLAUDE.md` and `CONTRIBUTING.md`, and commit as `docs: describe GoogleTest native tests in CLAUDE.md and CONTRIBUTING.md`.
-- [ ] T022 Run quickstart.md V10 and V11:
+- [X] T020 [P] Update `CONTRIBUTING.md`. In section "5. Verify before opening a pull request", add how to run one suite or test, and state that tests use GoogleTest/GoogleMock with doubles in `test/mocks/` that must honor the contracts. Check `README.md` with `grep -n -i unity README.md`; change it only if it mentions Unity (it currently doesn't).
+- [X] T021 Commit the documentation: stage `CLAUDE.md` and `CONTRIBUTING.md`, and commit as `docs: describe GoogleTest native tests in CLAUDE.md and CONTRIBUTING.md`.
+- [X] T022 Run quickstart.md V10 and V11:
   - Every section size must equal the T003 baseline.
   - `git diff --ignore-cr-at-eol --stat develop -- lib/ src/ include/ .github/` must be empty.
   - `git diff --ignore-cr-at-eol develop -- platformio.ini` must show changes inside `[env:native]` only.

@@ -154,6 +154,21 @@ enumerator. `FakeClock::millis()` is `const override`. The old counter and
 
 ### Firmware build
 
+**Firmware build** evidence, T022, on commit `a4ada56`:
+
+- `pio run -e nodemcuv2-release`: SUCCESS. RAM 32,580 B and Flash
+  491,939 B, the same as the baseline.
+- Section sizes, all **equal to the baseline**: `.text` 468, `.text1` 27983,
+  `.irom0.text` 457436, `.rodata` 4528, `.data` 1524, `.noinit` 60,
+  `.bss` 26528.
+- `git diff --ignore-cr-at-eol --stat develop -- lib/ src/ include/ .github/`
+  is empty: no production file and no workflow changed.
+- `git diff --ignore-cr-at-eol develop -- platformio.ini`: one hunk, only
+  additions inside `[env:native]`. The firmware environments are unchanged.
+- `actionlint`: pass.
+- No `firmware.bin` hash comparison: the binary embeds its build time and is
+  not reproducible (research.md R8).
+
 ### Board upload: not run
 
 ### On-device: not run
