@@ -227,7 +227,7 @@ V5 over the PR 2 part of the mutation matrix, and V1–V8.
 ## Phase 7: PR 2 validation and delivery
 
 - [X] T035 Run quickstart.md V1–V4, V6–V8, V10 and V11 again (V5 and V9 ran in T033 and T034). Write the final test-to-test mapping (data-model.md, "PR 2 home" column, with the actual test names) and all results into `specs/001-googletest-migration/evidence.md` (PR 2), and commit it as `docs: record PR 2 evidence and final test mapping for 001`.
-- [ ] T036 Prepare and open PR 2:
+- [X] T036 Prepare and open PR 2:
   1. `git fetch origin`. If `origin/develop` has new commits, `git merge origin/develop` and rerun `pio test -e native`.
   2. `git push -u origin feature/001-googletest-restructure` and `gh pr create --base develop --title "test: parameterize native tests and add boundary cases"`.
 
