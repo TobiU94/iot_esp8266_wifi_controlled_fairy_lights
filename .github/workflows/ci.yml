@@ -36,9 +36,11 @@ jobs:
           if [ "${{ github.ref }}" != "refs/heads/main" ] || [ "${{ github.event_name }}" != "push" ]; then
             VERSION="${VERSION}-dev.${{ github.run_number }}"
           fi
-          echo "FIRMWARE_VERSION=${VERSION}" >> $GITHUB_ENV
-          echo "GIT_COMMIT_HASH=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
-          echo "BUILD_TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%S)" >> $GITHUB_ENV
+          {
+            echo "FIRMWARE_VERSION=${VERSION}"
+            echo "GIT_COMMIT_HASH=$(git rev-parse --short HEAD)"
+            echo "BUILD_TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%S)"
+          } >> "$GITHUB_ENV"
           echo "Calculated Version: ${VERSION}"
 
 
