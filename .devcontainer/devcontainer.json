@@ -21,7 +21,7 @@
     "containerEnv": {
         "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
     },
-    "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude /home/vscode/.config/gh && git config --global --add safe.directory ${containerWorkspaceFolder}",
+    "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude /home/vscode/.config/gh && git config --global --add safe.directory ${containerWorkspaceFolder} && git config core.hooksPath .githooks",
     // Re-sync in case uv.lock changed since the image was built
     "postStartCommand": "uv sync --frozen",
     "customizations": {
