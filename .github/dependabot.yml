@@ -1,0 +1,56 @@
+# Dependabot version updates. PRs target the default branch (develop) and run
+# the normal CI; the project owner reviews and merges them like any other PR.
+#
+# Not covered here: the ESP8266 platform and the libraries in platformio.ini
+# (Dependabot has no PlatformIO support) and the actionlint version in
+# scripts/install-actionlint.sh. Update those by hand.
+#
+# Caution: some actions run only on a push to main (tag, GitHub Release). PR
+# CI does not exercise them, so review their bumps by hand (see CONTRIBUTING.md).
+version: 2
+updates:
+  # GitHub Actions used in .github/workflows/
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Wait a week after a release before proposing it (supply-chain safety)
+    cooldown:
+      default-days: 7
+    # One PR per week for all actions: every PR must be up to date with
+    # develop, so fewer PRs means fewer rebases
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+
+  # Python tooling pinned in uv.lock (PlatformIO, gcovr)
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      python-tooling:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
+  # Dev container features locked in .devcontainer/devcontainer-lock.json
+  - package-ecosystem: "devcontainers"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    groups:
+      devcontainer-features:
+        patterns: ["*"]
+    commit-message:
+      prefix: "build"
+      include: "scope"

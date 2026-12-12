@@ -175,6 +175,29 @@ or `#major` in the pull request title or merge commit message to bump more.
   `main` by PR (CI tags and publishes it), and then merge `main` back into
   `develop` by PR so the fix isn't lost.
 
+## Dependency updates (Dependabot)
+
+Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) opens grouped
+pull requests into `develop` for GitHub Actions (weekly), the Python tooling
+in `uv.lock` (weekly) and the dev container features (monthly). It waits 7
+days after a release before proposing it. Treat its PRs like any other:
+CI must pass, and the project owner merges them.
+
+When you review a Dependabot PR:
+
+- **Release-only actions need a manual check.** The tag and GitHub Release
+  steps in `ci.yml` run only on a push to `main`, so a green PR check doesn't
+  exercise them. Read the release notes of every action they use, and check
+  that the outputs `ci.yml` relies on (for example `new_tag`, `new_version`,
+  `changelog`) still exist. actionlint doesn't check third-party outputs.
+- **A PlatformIO bump changes the firmware toolchain.** A passing build is
+  not working hardware: flash the `develop` state onto a lamp before the next
+  release, as the release steps above require anyway.
+
+Dependabot doesn't cover the ESP8266 platform or the libraries in
+`platformio.ini`, nor the actionlint version in
+`scripts/install-actionlint.sh`. Update those by hand.
+
 ## Repository settings (maintainers)
 
 The rules above are easiest to keep when GitHub enforces them. Recommended
