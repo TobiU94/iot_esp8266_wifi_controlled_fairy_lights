@@ -23,8 +23,8 @@ struct LastInstall
 
     LastInstallResult result = LastInstallResult::None;
     // The installer's reason if result is Failed, else empty. At most
-    // MAX_ERROR_LENGTH characters, printable ASCII only, without '"' and '\'
-    // (each other character is replaced by '?'), so it can be written into
+    // MAX_ERROR_LENGTH characters of printable ASCII other than '"' and '\';
+    // every other character is replaced by '?', so it can be written into
     // JSON as it is.
     std::string error;
 };
