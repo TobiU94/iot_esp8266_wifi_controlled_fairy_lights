@@ -19,6 +19,13 @@ jobs:
         with:
           fetch-depth: 0 # fetch all history/tags for semver parsing
 
+      # Fail fast on broken workflow files. Same pinned actionlint as the dev
+      # container's pre-push hook; shellcheck is preinstalled on the runner.
+      - name: Lint workflows (actionlint)
+        run: |
+          sh scripts/install-actionlint.sh "$RUNNER_TEMP"
+          "$RUNNER_TEMP/actionlint" -color
+
       # 1. Pre-calculate SemVer Tag for build injection
       - name: Calculate SemVer Version
         id: tag_version
