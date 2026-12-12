@@ -51,16 +51,22 @@ Core rules:
 ```bash
 git switch develop
 git pull --ff-only origin develop
-git switch -c feature/001-mqtt-telemetry
+git switch -c feature/<short-name>     # only for work without a spec
 ```
+
+For spec-driven work, stop after the `git pull` and run `/speckit-specify`:
+it creates the `feature/<NNN>-<short-name>` branch for you (see below).
 
 ### 2. Specify and plan (for behavioral changes)
 
 Features are developed spec-first with [Spec Kit](https://github.com/github/spec-kit).
 Its commands are installed for Claude Code as skills in `.claude/skills/`:
 
-1. `/speckit-specify`: what the feature does and why. This creates `specs/<NNN>-<short-name>/`.
-   Use the same `<NNN>-<short-name>` in your branch name.
+1. `/speckit-specify`: what the feature does and why. Before it writes the
+   spec, the Spec Kit `git` extension's `before_specify` hook creates and
+   switches to `feature/<NNN>-<short-name>`. It branches from whatever is
+   checked out, so start on an up-to-date `develop`. The spec goes to
+   `specs/<NNN>-<short-name>/`.
 2. `/speckit-clarify`: resolve open questions.
 3. `/speckit-plan`: technical design, including the Constitution Check.
 4. `/speckit-tasks` and `/speckit-analyze`: small, ordered tasks and a consistency check.

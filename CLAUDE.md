@@ -80,7 +80,9 @@ Follow the surrounding code:
   *first*.
 - **Branches.** Create every branch from an up-to-date `develop`:
   `feature/<NNN>-<short-name>` for spec-driven work, `feature/<short-name>`
-  otherwise. Hotfixes branch from `main`.
+  otherwise. Hotfixes branch from `main`. `/speckit-specify` creates the
+  `feature/<NNN>-…` branch itself (git extension's `before_specify` hook)
+  from the current `HEAD`, so be on an up-to-date `develop` before running it.
 - **Commits.** Use Conventional Commits (`feat:`, `fix:`, `docs:`, `ci:`,
   `build:`, `test:`…), in small commits that contain only the intended
   changes.
