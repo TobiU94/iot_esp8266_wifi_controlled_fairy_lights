@@ -16,7 +16,8 @@ namespace OtaStatusJson
     // invalid or unreachable (raw remote text is never echoed into the JSON).
     // "lastCheck" and "lastInstall" are stored, not live, so they are
     // reported even if version.txt is unreachable right now. "at" stays null
-    // until the lamp knows the real time.
+    // until the lamp knows the real time. "nextCheckInSeconds" is 0 when the
+    // next automatic check is due now, or before the first one.
     constexpr char FORMAT[] =
         "{\n"
         "  \"current\": \"%s\",\n"
@@ -35,7 +36,8 @@ namespace OtaStatusJson
         "    \"error\": %s,\n"
         "    \"agoSeconds\": %s,\n"
         "    \"at\": null\n"
-        "  }\n"
+        "  },\n"
+        "  \"nextCheckInSeconds\": %s\n"
         "}";
 
     // The running version comes from the build and has no enforced limit: a
@@ -60,7 +62,8 @@ namespace OtaStatusJson
                                         + MAX_CHECK_RESULT_LENGTH + (MAX_QUOTED_ERROR_LENGTH + 1)
                                         + (MAX_UINT32_DIGITS + 1) + (MAX_UINT64_DIGITS + 1)
                                         + MAX_INSTALL_RESULT_LENGTH + (MAX_QUOTED_ERROR_LENGTH + 1)
-                                        + (MAX_UINT64_DIGITS + 1);
+                                        + (MAX_UINT64_DIGITS + 1)
+                                        + (MAX_UINT32_DIGITS + 1);
 }
 
 // Writes the JSON body into `buffer` and returns true. Returns false if it
