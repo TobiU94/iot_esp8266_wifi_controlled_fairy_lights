@@ -12,14 +12,13 @@
 // The mocks are used as ::testing::StrictMock<...>, so any call a test did not
 // expect fails the test.
 
-// Contract fidelity: a successful fetch writes the version and returns true
-// (use ReturnsVersion below). A failed fetch (server unavailable) is
-// Return(false) with the out-parameter left untouched, as the real adapter
-// behaves.
+// Contract fidelity: a successful fetch returns ok with the version and no
+// error (use ReturnsVersion below); a failed fetch (server unavailable)
+// returns !ok with an empty version and the adapter's reason (use FetchFails).
 class MockVersionSource : public IVersionSource
 {
 public:
-    MOCK_METHOD(bool, fetchAvailableVersion, (std::string & availableVersion), (override));
+    MOCK_METHOD(VersionFetch, fetchAvailableVersion, (), (override));
 };
 
 // Contract fidelity: install() returns a FirmwareUpdateResult value and an
@@ -44,11 +43,16 @@ public:
     }
 };
 
-// Action for a successful version fetch: writes `version` into the
-// out-parameter and returns true.
+// Action for a successful version fetch that returns `version`.
 inline auto ReturnsVersion(const std::string &version)
 {
-    return ::testing::DoAll(::testing::SetArgReferee<0>(version), ::testing::Return(true));
+    return ::testing::Return(VersionFetch{true, version, ""});
+}
+
+// Action for a failed version fetch, with the adapter's reason `error`.
+inline auto FetchFails(const std::string &error = "")
+{
+    return ::testing::Return(VersionFetch{false, "", error});
 }
 
 // Action for an install attempt: returns `result` with an `error` text, which

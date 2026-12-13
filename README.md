@@ -58,11 +58,25 @@ Every check (every 24 hours, or `POST /ota/check-now`) reads `version.txt` from 
 
 | Situation | Response |
 | :--- | :--- |
-| `version.txt` unreachable | HTTP 503, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastInstall": {...}}` |
-| `version.txt` invalid | HTTP 200, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastInstall": {...}}` |
-| `version.txt` valid | HTTP 200, e.g. `{"current": "0.2.2", "available": "0.2.3", "availableValid": true, "updateAvailable": true, "lastInstall": {...}}` |
+| `version.txt` unreachable | HTTP 503, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastCheck": {...}, "lastInstall": {...}}` |
+| `version.txt` invalid | HTTP 200, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastCheck": {...}, "lastInstall": {...}}` |
+| `version.txt` valid | HTTP 200, e.g. `{"current": "0.2.2", "available": "0.2.3", "availableValid": true, "updateAvailable": true, "lastCheck": {...}, "lastInstall": {...}}` |
 
-`lastInstall` reports the last install attempt since the lamp started, e.g. `{"result": "failed", "error": "File Not Found (404)"}`. It is kept in RAM only and is not read live, so it shows up in the 503 response too:
+`lastCheck` and `lastInstall` are kept in RAM since the lamp started and are not read live, so they show up in the 503 response too. Looking at the status is not a check: it never changes them.
+
+`lastCheck` reports how the last check ended, automatic or `POST /ota/check-now`, e.g. `{"result": "fetchFailed", "error": "connection refused", "consecutiveFailures": 3, "agoSeconds": 95, "at": null}`:
+
+| `lastCheck.result` | Meaning |
+| :--- | :--- |
+| `none` | No check since the lamp started. |
+| `fetchFailed` | `version.txt` couldn't be read (no internet, server unreachable, HTTP error). `error` holds the reason from the HTTP client, e.g. `connection refused` or `HTTP 404` (at most 64 characters, cleaned like the install error below). |
+| `invalidVersion` | `version.txt` was read but isn't a plain release version. |
+| `upToDate` | `version.txt` is valid but not an update for the running firmware. |
+| `updateFound` | An update was found; what the install did is in `lastInstall`. |
+
+`error` is `null` unless `result` is `fetchFailed`. `consecutiveFailures` counts the `fetchFailed` checks in a row and goes back to 0 with any other result. `agoSeconds` is the time since the check in whole seconds, `null` before the first check. `at` is always `null` for now; it will hold the real time of the check once the lamp knows it.
+
+`lastInstall` reports the last install attempt, e.g. `{"result": "failed", "error": "File Not Found (404)", "agoSeconds": 42, "at": null}`:
 
 | `lastInstall.result` | Meaning |
 | :--- | :--- |
@@ -71,6 +85,6 @@ Every check (every 24 hours, or `POST /ota/check-now`) reads `version.txt` from 
 | `noUpdate` | The server answered "not modified" (HTTP 304). |
 | `succeeded` | The install finished. Normally never seen: the lamp restarts right after a successful install, which resets `lastInstall` to `none`. |
 
-`error` is `null` unless `result` is `failed`. A check that installs nothing (no newer version, invalid or unreachable `version.txt`) leaves `lastInstall` unchanged; only the next install attempt replaces it.
+`error` is `null` unless `result` is `failed`; `agoSeconds` and `at` work as in `lastCheck`. A check that installs nothing (no newer version, invalid or unreachable `version.txt`) leaves `lastInstall` unchanged; only the next install attempt replaces it.
 
-The endpoint is unauthenticated, like all endpoints of the lamp.
+The endpoint is unauthenticated, like all endpoints of the lamp: anyone on the network can see the running and the published version, the check and install results with their reasons and ages, and the failure count. None of it is secret.

@@ -3,11 +3,24 @@
 #include <string> // use std::string to avoid Arduino.h's String dtype; must compile natively
 #include <cstdint>
 
+// Result of one lookup of the published version (version.txt).
+struct VersionFetch
+{
+    bool ok = false;
+    // The body of version.txt, whitespace-trimmed, if ok. Not yet validated:
+    // the core checks whether it is a release version.
+    std::string version;
+    // Why the lookup failed, as plain text (for example "connection refused"
+    // or "HTTP 404"), if !ok; else empty. Raw: the core shortens and
+    // sanitizes it before reporting it.
+    std::string error;
+};
+
 class IVersionSource
 {
 public:
     virtual ~IVersionSource() = default;
-    virtual bool fetchAvailableVersion(std::string &availableVersion) = 0;
+    virtual VersionFetch fetchAvailableVersion() = 0;
 };
 
 enum class FirmwareUpdateResult
