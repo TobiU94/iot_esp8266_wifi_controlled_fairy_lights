@@ -110,3 +110,21 @@ INSTANTIATE_TEST_SUITE_P(
     RelayPinTest,
     Values<uint8_t>(0, 5, 16), // 0 = D3, 5 = D1 (the lamp's relay), 16 = D0 on a NodeMCU
     PinName);
+
+// R4 (feature 002, US4): used as the OTA updater's ILightState, the relay
+// reports the commanded state: off after begin(), on after turnOn(), off
+// after turnOff().
+TEST_F(RelayControllerTest, ReportsCommandedStateAsLightState)
+{
+    EXPECT_CALL(hal, pinMode(RELAY_PIN, IHal::PIN_OUTPUT));
+    EXPECT_CALL(hal, digitalWrite(RELAY_PIN, IHal::PIN_LOW)).Times(2);
+    EXPECT_CALL(hal, digitalWrite(RELAY_PIN, IHal::PIN_HIGH));
+    const ILightState &lights = relay;
+
+    relay.begin();
+    EXPECT_FALSE(lights.lightsOn());
+    relay.turnOn();
+    EXPECT_TRUE(lights.lightsOn());
+    relay.turnOff();
+    EXPECT_FALSE(lights.lightsOn());
+}
