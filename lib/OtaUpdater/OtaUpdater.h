@@ -69,6 +69,17 @@ struct LastCheck
     EventAge age;
 };
 
+// An update that an automatic check found while the lights were on, waiting
+// for them to be switched off (data-model.md, WaitingUpdate). Kept in RAM only.
+struct WaitingUpdate
+{
+    bool waiting = false;
+    // The release version the check found (a valid release, at most
+    // ReleaseVersion::MAX_LENGTH characters); empty unless waiting. The
+    // install gets the newest published release, which may be later.
+    std::string version;
+};
+
 struct OtaStatus
 {
     std::string currentVersion;
@@ -85,6 +96,7 @@ struct OtaStatus
     // Whole seconds until the next automatic check is due; 0 if it is due
     // now, or before the first one (data-model.md, Schedule.nextCheckInMs).
     uint32_t nextCheckInSeconds = 0;
+    WaitingUpdate waitingUpdate;
 };
 
 class OtaUpdater
@@ -100,17 +112,25 @@ public:
         uint32_t checkIntervalMs,
         uint32_t retryBaseMs);
 
-    // Called on every pass of the loop: runs an automatic check when one is due.
+    // Called on every pass of the loop: runs an automatic check when one is
+    // due, else installs a waiting update once the lights are off.
     void tick();
-    // Runs a check at once (POST /ota/check-now); doesn't move the automatic schedule.
+    // Runs a check at once (POST /ota/check-now) and installs an update at
+    // once, lights on or off; doesn't move the automatic schedule.
     void checkForUpdateNow();
 
     const char *getCurrentFirmwareVersion() const;
     OtaStatus getUpdateStatus();
 
 private:
-    // One update check: fetch version.txt, record the outcome, install an update.
-    void checkForUpdate();
+    // One update check: fetch version.txt, record the outcome, install an
+    // update. An automatic check postpones the install while the lights are
+    // on, unless an update is already waiting (data-model.md, state transitions).
+    void checkForUpdate(bool automatic);
+
+    // Installs the newest published release, records the outcome and clears
+    // a waiting update.
+    void install();
 
     bool fetchAvailableVersion(std::string &availableVersion);
 
@@ -163,4 +183,6 @@ private:
 
     LastCheck _lastCheck;
     uint64_t _lastCheckAtMs = 0;
+
+    WaitingUpdate _waitingUpdate;
 };

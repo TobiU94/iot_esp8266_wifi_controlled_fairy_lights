@@ -262,30 +262,30 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 - [X] T043 [US4] Add an `ILightState &` constructor parameter to `OtaUpdater` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (include `ILightState.h`), stored but not used yet. Check that both `pio test -e native` and the release build resolve the header from `lib/Hal/`.
   - Test fixtures in `test/test_ota_updater/test_ota_updater.cpp` pass a `FakeLightState` that is off, so existing behavior is unchanged.
   - In `src/main.cpp`, construct `relay` before `otaUpdater` and inject it.
-- [ ] T044 [US4] Tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` WaitingUpdate.waiting, WaitingUpdate.version; FR-021, FR-025):
+- [X] T044 [US4] Tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` WaitingUpdate.waiting, WaitingUpdate.version; FR-021, FR-025):
   - with the lights off, an automatic `UpdateFound` installs at once;
   - with the lights on, it doesn't install and records the waiting version;
   - the check is still reported as `UpdateFound`.
-- [ ] T045 [US4] Tests that while an update waits (FR-022):
+- [X] T045 [US4] Tests that while an update waits (FR-022):
   - a `tick()` with the lights still on does nothing (no fetch, no install);
   - the first `tick()` after the lights go off installs without fetching again, clears the waiting update and records the install;
   - the schedule is unchanged by that install.
 
   File: `test/test_ota_updater/test_ota_updater.cpp`.
-- [ ] T046 [US4] Tests for the next automatic check while an update waits (FR-023, `data-model.md` WaitingUpdate.waiting):
+- [X] T046 [US4] Tests for the next automatic check while an update waits (FR-023, `data-model.md` WaitingUpdate.waiting):
   - `UpdateFound` with the lights on installs anyway;
   - `UpToDate` or `InvalidVersion` clears the waiting update without installing;
   - `FetchFailed` keeps it;
   - after a postponing check, the next wait is the interval.
 
   File: `test/test_ota_updater/test_ota_updater.cpp`.
-- [ ] T047 [US4] Tests for manual checks while an update waits (FR-025, FR-015, `data-model.md` WaitingUpdate.waiting):
+- [X] T047 [US4] Tests for manual checks while an update waits (FR-025, FR-015, `data-model.md` WaitingUpdate.waiting):
   - a manual check that finds an update installs at once with the lights on, and clears the waiting update;
   - a manual check that finds `UpToDate` or `InvalidVersion` clears the waiting update without installing;
   - neither moves the automatic schedule.
 
   File: `test/test_ota_updater/test_ota_updater.cpp`.
-- [ ] T048 [US4] Implement the waiting update in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` per the `data-model.md` state transitions. Fields: `data-model.md` WaitingUpdate.waiting, WaitingUpdate.version.
+- [X] T048 [US4] Implement the waiting update in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` per the `data-model.md` state transitions. Fields: `data-model.md` WaitingUpdate.waiting, WaitingUpdate.version.
   - The decision to postpone applies only to automatic checks.
   - `tick()` installs a waiting update once `lightsOn()` is false.
   - Add `OtaStatus::waitingUpdate` (waiting flag and version).

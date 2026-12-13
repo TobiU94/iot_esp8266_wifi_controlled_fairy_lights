@@ -91,12 +91,18 @@ void OtaUpdater::tick()
     const uint32_t now = _clock.millis();
     if (_firstCheckDone && static_cast<uint32_t>(now - _lastAutoCheckMs) < _waitMs)
     {
-        return; // not due: no allocation on this path (Principle VIII)
+        // Not due. No allocation on this path, also while an update waits
+        // with the lights on (Principle VIII).
+        if (_waitingUpdate.waiting && !_lights.lightsOn())
+        {
+            install(); // FR-022; the schedule stays as it is
+        }
+        return;
     }
 
     _firstCheckDone = true;
     _lastAutoCheckMs = now;
-    checkForUpdate();
+    checkForUpdate(true);
     _waitMs = waitAfterAutomaticCheck();
 }
 
@@ -130,10 +136,10 @@ uint32_t OtaUpdater::nextCheckInMs() const
 void OtaUpdater::checkForUpdateNow()
 {
     refreshUptime();
-    checkForUpdate();
+    checkForUpdate(false);
 }
 
-void OtaUpdater::checkForUpdate()
+void OtaUpdater::checkForUpdate(bool automatic)
 {
     const VersionFetch fetch = _versionSource.fetchAvailableVersion();
     refreshUptime(); // the lookup may have taken seconds; record when it completed
@@ -142,7 +148,7 @@ void OtaUpdater::checkForUpdate()
     if (!fetch.ok)
     {
         recordCheck(CheckResult::FetchFailed, fetch.error);
-        return;
+        return; // a waiting update keeps waiting
     }
 
     // Case 1: version.txt is invalid, or not newer than the running firmware -> do nothing
@@ -150,17 +156,33 @@ void OtaUpdater::checkForUpdate()
     if (!ReleaseVersion::parse(fetch.version, available))
     {
         recordCheck(CheckResult::InvalidVersion);
+        _waitingUpdate = WaitingUpdate{}; // FR-024
         return;
     }
     if (!isUpdate(fetch.version))
     {
         recordCheck(CheckResult::UpToDate);
+        _waitingUpdate = WaitingUpdate{}; // FR-024
         return;
     }
 
-    // Case 2: version.txt names a release that should replace the running firmware -> install it,
-    // and keep the outcome for getUpdateStatus() (a successful install normally reboots first)
+    // Case 2: version.txt names a release that should replace the running firmware. An automatic
+    // check postpones the install while the lights are on (FR-021), but only once: if an update
+    // already waits, it installs anyway (FR-023). A manual check always installs (FR-025).
     recordCheck(CheckResult::UpdateFound);
+    if (automatic && _lights.lightsOn() && !_waitingUpdate.waiting)
+    {
+        _waitingUpdate.waiting = true;
+        _waitingUpdate.version = fetch.version;
+        return;
+    }
+    install();
+}
+
+void OtaUpdater::install()
+{
+    // Keep the outcome for getUpdateStatus() (a successful install normally reboots first).
+    _waitingUpdate = WaitingUpdate{};
     const FirmwareInstallOutcome outcome = _firmwareInstaller.install(_firmwareUrl);
     refreshUptime();
     _lastInstall.result = toLastInstallResult(outcome.result);
@@ -189,6 +211,7 @@ OtaStatus OtaUpdater::getUpdateStatus()
     status.lastCheck = _lastCheck;
     status.lastCheck.age = ageOf(_lastCheck.result != CheckResult::None, _lastCheckAtMs);
     status.nextCheckInSeconds = nextCheckInMs() / 1000;
+    status.waitingUpdate = _waitingUpdate;
 
     // checks whether query is successful, and if so in-place modifies status.availableVersion
     status.querySucceeded = fetchAvailableVersion(status.availableVersion);

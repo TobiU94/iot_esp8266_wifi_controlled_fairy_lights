@@ -1340,3 +1340,217 @@ TEST_F(ScheduleTest, ManualCheckDoesNotChangeNextCheckInSeconds)
     EXPECT_EQ(86398u, nextCheckInSeconds());
 }
 
+// ---- Updates while the lights are on (feature 002, US4) ---------------------
+
+namespace
+{
+    // The fixture's interval is 100 ms; check(..., true) advances the clock
+    // by 101 ms and ticks, so every automatic check below is due.
+    class WaitingUpdateTest : public LastCheckTest
+    {
+    protected:
+        // An automatic check, with the lights on, that finds 1.2.4 and
+        // postpones the install. Returns the clock at that check.
+        uint32_t postponeUpdate()
+        {
+            lights.on = true;
+            check(ReturnsVersion("1.2.4"), true);
+            Mock::VerifyAndClearExpectations(&versionSource);
+            Mock::VerifyAndClearExpectations(&firmwareInstaller);
+            return clock.currentMs;
+        }
+
+        // The next install; it fails like the missing-firmware URL does.
+        void expectInstall()
+        {
+            EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+                .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "File Not Found (404)"));
+        }
+
+        // The automatic schedule is where a check at `lastAutoCheckMs` left
+        // it: nothing 1 ms before the interval, a check at the interval.
+        void expectNextAutomaticCheckAt(uint32_t dueMs)
+        {
+            clock.currentMs = dueMs - 1;
+            updater.tick(); // no expectation: a fetch here fails the test
+            Mock::VerifyAndClearExpectations(&versionSource);
+            clock.currentMs = dueMs;
+            EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
+            updater.tick();
+            Mock::VerifyAndClearExpectations(&versionSource);
+        }
+    };
+}
+
+// W1 (FR-025): lights off, an automatic check that finds an update installs
+// at once; nothing waits.
+TEST_F(WaitingUpdateTest, LightsOffAutomaticUpdateInstallsAtOnce)
+{
+    expectInstall();
+    check(ReturnsVersion("1.2.4"), true);
+
+    const OtaStatus status = queryStatus();
+    EXPECT_EQ(LastInstallResult::Failed, status.lastInstall.result);
+    EXPECT_FALSE(status.waitingUpdate.waiting);
+    EXPECT_EQ("", status.waitingUpdate.version);
+}
+
+// W2 (FR-021, FR-026): lights on, an automatic check that finds an update
+// doesn't install; it reports the check as updateFound and the update as
+// waiting, with the version it found.
+TEST_F(WaitingUpdateTest, LightsOnAutomaticUpdateWaits)
+{
+    postponeUpdate(); // the StrictMock installer fails on any install
+
+    const OtaStatus status = queryStatus();
+    EXPECT_EQ(CheckResult::UpdateFound, status.lastCheck.result);
+    EXPECT_EQ(LastInstallResult::None, status.lastInstall.result);
+    EXPECT_TRUE(status.waitingUpdate.waiting);
+    EXPECT_EQ("1.2.4", status.waitingUpdate.version);
+}
+
+// W3 (FR-022): while an update waits and the lights stay on, tick() does
+// nothing; the first tick() after they go off installs without fetching
+// again, clears the waiting update and records the install. The automatic
+// schedule is where the postponing check left it.
+TEST_F(WaitingUpdateTest, SwitchingOffInstallsTheWaitingUpdate)
+{
+    const uint32_t postponedAtMs = postponeUpdate();
+
+    clock.currentMs = postponedAtMs + 10;
+    updater.tick();
+    clock.currentMs = postponedAtMs + 50;
+    updater.tick();
+
+    lights.on = false;
+    expectInstall(); // and no fetch
+    updater.tick();
+    Mock::VerifyAndClearExpectations(&firmwareInstaller);
+    updater.tick(); // installed once, not again
+
+    const OtaStatus status = queryStatus();
+    EXPECT_FALSE(status.waitingUpdate.waiting);
+    EXPECT_EQ("", status.waitingUpdate.version);
+    EXPECT_EQ(LastInstallResult::Failed, status.lastInstall.result);
+    EXPECT_EQ("File Not Found (404)", status.lastInstall.error);
+    EXPECT_TRUE(status.lastInstall.age.happened);
+
+    expectNextAutomaticCheckAt(postponedAtMs + CHECK_INTERVAL_MS);
+}
+
+// W4 (FR-023, FR-012): the next automatic check, one interval after the
+// postponing one, installs anyway if it finds an update again.
+TEST_F(WaitingUpdateTest, NextAutomaticCheckInstallsAnyway)
+{
+    const uint32_t postponedAtMs = postponeUpdate();
+
+    clock.currentMs = postponedAtMs + CHECK_INTERVAL_MS - 1;
+    updater.tick(); // not due yet
+    clock.currentMs = postponedAtMs + CHECK_INTERVAL_MS;
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.4"));
+    expectInstall();
+    updater.tick(); // lights still on
+    Mock::VerifyAndClearExpectations(&firmwareInstaller);
+
+    const OtaStatus status = queryStatus();
+    EXPECT_FALSE(status.waitingUpdate.waiting);
+    EXPECT_EQ(LastInstallResult::Failed, status.lastInstall.result);
+}
+
+namespace waiting_cases
+{
+    struct ClearCase
+    {
+        bool automatic;        // tick() if true, else checkForUpdateNow()
+        const char *available; // a version that is no update
+        const char *name;
+    };
+
+    void PrintTo(const ClearCase &c, std::ostream *os)
+    {
+        *os << "{automatic=" << c.automatic << ", available=\"" << c.available << "\"}";
+    }
+}
+
+using waiting_cases::ClearCase;
+
+namespace
+{
+    class WaitingClearedTest : public WaitingUpdateTest, public WithParamInterface<ClearCase>
+    {
+    };
+}
+
+// W5 (FR-024): a later check, automatic or manual, that finds no update or
+// invalid update information clears the waiting update without installing;
+// switching the lights off then installs nothing.
+TEST_P(WaitingClearedTest, ClearsWithoutInstalling)
+{
+    const ClearCase &c = GetParam();
+    postponeUpdate();
+
+    check(ReturnsVersion(c.available), c.automatic); // the installer must not be called
+    lights.on = false;
+    updater.tick();
+
+    const OtaStatus status = queryStatus();
+    EXPECT_FALSE(status.waitingUpdate.waiting);
+    EXPECT_EQ(LastInstallResult::None, status.lastInstall.result);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Checks,
+    WaitingClearedTest,
+    Values(
+        ClearCase{true, "1.2.3", "automatic_up_to_date"},
+        ClearCase{true, "garbage", "automatic_invalid"},
+        ClearCase{false, "1.2.3", "manual_up_to_date"},
+        ClearCase{false, "garbage", "manual_invalid"}),
+    RowName<ClearCase>);
+
+// W6 (FR-024): a check that can't reach the server keeps the waiting update;
+// switching the lights off still installs it.
+TEST_F(WaitingUpdateTest, FailedCheckKeepsTheWaitingUpdate)
+{
+    postponeUpdate();
+    check(FetchFails("connection failed"), true);
+
+    OtaStatus status = queryStatus();
+    EXPECT_TRUE(status.waitingUpdate.waiting);
+    EXPECT_EQ("1.2.4", status.waitingUpdate.version);
+
+    lights.on = false;
+    expectInstall();
+    updater.tick();
+}
+
+// W7 (FR-025, FR-015): a manual check that finds an update installs at once,
+// with the lights on, and clears the waiting update; it doesn't move the
+// automatic schedule.
+TEST_F(WaitingUpdateTest, ManualCheckInstallsAtOnceWithLightsOn)
+{
+    const uint32_t postponedAtMs = postponeUpdate();
+
+    clock.currentMs = postponedAtMs + 30;
+    expectInstall();
+    check(ReturnsVersion("1.2.4"), false);
+    Mock::VerifyAndClearExpectations(&firmwareInstaller);
+
+    const OtaStatus status = queryStatus();
+    EXPECT_FALSE(status.waitingUpdate.waiting);
+    EXPECT_EQ(LastInstallResult::Failed, status.lastInstall.result);
+
+    expectNextAutomaticCheckAt(postponedAtMs + CHECK_INTERVAL_MS);
+}
+
+// W8 (FR-025): with the lights on and nothing waiting, a manual check that
+// finds an update installs at once too.
+TEST_F(WaitingUpdateTest, ManualCheckWithLightsOnAndNothingWaitingInstalls)
+{
+    lights.on = true;
+    expectInstall();
+    check(ReturnsVersion("1.2.4"), false);
+
+    EXPECT_FALSE(queryStatus().waitingUpdate.waiting);
+}
+
