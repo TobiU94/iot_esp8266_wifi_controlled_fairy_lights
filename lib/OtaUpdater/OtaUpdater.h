@@ -7,6 +7,9 @@
 #include "BuildInfo.h"
 #include "OtaDependencies.h"
 
+// Longest error text the updater reports (install and check errors alike).
+constexpr std::size_t MAX_REPORTED_ERROR_LENGTH = 64;
+
 enum class LastInstallResult
 {
     None, // no install attempted since boot
@@ -19,7 +22,7 @@ enum class LastInstallResult
 // that installs nothing leaves it unchanged; only the next attempt replaces it.
 struct LastInstall
 {
-    static constexpr std::size_t MAX_ERROR_LENGTH = 64;
+    static constexpr std::size_t MAX_ERROR_LENGTH = MAX_REPORTED_ERROR_LENGTH;
 
     LastInstallResult result = LastInstallResult::None;
     // The installer's reason if result is Failed, else empty. At most

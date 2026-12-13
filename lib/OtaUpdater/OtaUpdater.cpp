@@ -18,12 +18,13 @@ namespace
         return LastInstallResult::Failed;
     }
 
-    // Cuts the installer's error text to LastInstall::MAX_ERROR_LENGTH and
-    // replaces every character outside printable ASCII, and '"' and '\', by
-    // '?', so it can be written into JSON without escaping.
-    std::string sanitizeError(const std::string &error)
+    // Cuts an error text (from the installer or the version source) to
+    // MAX_REPORTED_ERROR_LENGTH and replaces every character outside
+    // printable ASCII, and '"' and '\', by '?', so it can be written into
+    // JSON without escaping.
+    std::string sanitizeText(const std::string &text)
     {
-        std::string sanitized = error.substr(0, LastInstall::MAX_ERROR_LENGTH);
+        std::string sanitized = text.substr(0, MAX_REPORTED_ERROR_LENGTH);
         for (char &c : sanitized)
         {
             const unsigned char byte = static_cast<unsigned char>(c);
@@ -87,7 +88,7 @@ void OtaUpdater::checkForUpdate()
     // and keep the outcome for getUpdateStatus() (a successful install normally reboots first)
     const FirmwareInstallOutcome outcome = _firmwareInstaller.install(_firmwareUrl);
     _lastInstall.result = toLastInstallResult(outcome.result);
-    _lastInstall.error = sanitizeError(outcome.error);
+    _lastInstall.error = sanitizeText(outcome.error);
 }
 
 const char *OtaUpdater::getCurrentFirmwareVersion() const
