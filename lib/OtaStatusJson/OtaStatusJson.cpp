@@ -115,6 +115,9 @@ bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size
     char installAgeJson[MAX_UINT64_DIGITS + 1];
     writeAge(status.lastInstall.age, installAgeJson);
 
+    char nextCheckJson[MAX_UINT64_DIGITS + 1];
+    writeUnsigned(status.nextCheckInSeconds, nextCheckJson);
+
     const int length = snprintf(buffer, size, FORMAT,
                                 status.currentVersion.c_str(),
                                 availableJson,
@@ -126,7 +129,8 @@ bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size
                                 checkAgeJson,
                                 lastInstallResultName(status.lastInstall.result),
                                 installErrorJson,
-                                installAgeJson);
+                                installAgeJson,
+                                nextCheckJson);
 
     return length >= 0 && static_cast<std::size_t>(length) < size;
 }

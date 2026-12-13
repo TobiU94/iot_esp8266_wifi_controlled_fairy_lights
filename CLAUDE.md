@@ -30,6 +30,7 @@ pio test -e native -a "--gtest_shuffle" -a "--gtest_repeat=10"   # random order;
 pio run -e nodemcuv2-release  # ESP8266 firmware build, as CI builds it
 actionlint                    # check GitHub Actions workflows (also runs as pre-push hook)
 OTA_CHECK_INTERVAL_MS=60000 pio run -e nodemcuv2-debug -t upload   # debug build needs this variable
+OTA_CHECK_INTERVAL_MS=300000 OTA_RETRY_BASE_MS=10000 pio run -e nodemcuv2-debug -t upload   # optional: first retry wait (default 60 s)
 pio device monitor --baud 115200
 ```
 

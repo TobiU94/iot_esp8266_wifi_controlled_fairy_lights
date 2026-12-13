@@ -73,7 +73,7 @@ namespace
                "    \"error\": " + error + ",\n"
                "    \"agoSeconds\": " + agoSeconds + ",\n"
                "    \"at\": null\n"
-               "  }\n";
+               "  },\n";
     }
 
     const std::string NO_CHECK = checkObject("none", "null", "0", "null");
@@ -82,7 +82,7 @@ namespace
     // The whole body. The first four fields are unchanged from v0.4.0.
     std::string body(const std::string &available, const char *availableValid,
                      const char *updateAvailable, const std::string &lastCheck,
-                     const std::string &lastInstall)
+                     const std::string &lastInstall, const std::string &nextCheckInSeconds = "0")
     {
         return "{\n"
                "  \"current\": \"0.4.0\",\n"
@@ -90,6 +90,7 @@ namespace
                "  \"availableValid\": " + availableValid + ",\n"
                "  \"updateAvailable\": " + updateAvailable + ",\n" +
                lastCheck + lastInstall +
+               "  \"nextCheckInSeconds\": " + nextCheckInSeconds + "\n"
                "}";
     }
 }
@@ -220,6 +221,20 @@ TEST(OtaStatusJsonTest, FailedFetchCarriesItsReasonAndFailureCount)
                    checkObject("fetchFailed", "\"connection refused\"", "3", "0"), NO_INSTALL));
 }
 
+// ---- nextCheckInSeconds (FR-016) -------------------------------------------
+
+TEST(OtaStatusJsonTest, NextCheckInSecondsIsWritten)
+{
+    OtaStatus status = makeStatus("0.4.0", "0.4.0", true, true, false);
+    status.lastCheck.result = CheckResult::UpToDate;
+    status.lastCheck.age = ago(5);
+    status.nextCheckInSeconds = 86395;
+
+    EXPECT_EQ(format(status),
+              body("\"0.4.0\"", "true", "false", checkObject("upToDate", "null", "0", "5"), NO_INSTALL,
+                   "86395"));
+}
+
 // ---- Size: every reply fits the buffer the web server provides --------------
 
 TEST(OtaStatusJsonTest, LargestReplyFits)
@@ -236,6 +251,7 @@ TEST(OtaStatusJsonTest, LargestReplyFits)
     status.lastInstall.result = LastInstallResult::Failed;
     status.lastInstall.error = std::string(MAX_REPORTED_ERROR_LENGTH, 'e');
     status.lastInstall.age = ago(UINT64_MAX);
+    status.nextCheckInSeconds = UINT32_MAX;
     // FetchFailed carries the error, so check that case too.
     OtaStatus failedFetch = status;
     failedFetch.lastCheck.result = CheckResult::FetchFailed;
@@ -244,6 +260,7 @@ TEST(OtaStatusJsonTest, LargestReplyFits)
     ASSERT_TRUE(formatOtaStatusJson(status, buffer, sizeof(buffer)));
     EXPECT_NE(nullptr, strstr(buffer, "\"agoSeconds\": 18446744073709551615"));
     EXPECT_NE(nullptr, strstr(buffer, "\"consecutiveFailures\": 4294967295"));
+    EXPECT_NE(nullptr, strstr(buffer, "\"nextCheckInSeconds\": 4294967295"));
     ASSERT_TRUE(formatOtaStatusJson(failedFetch, buffer, sizeof(buffer)));
 }
 

@@ -129,10 +129,12 @@ test ran.
 
 Upload and on-device checks are only needed when your change affects hardware
 or network behavior (relays, Wi-Fi, web server, OTA). The debug build expects
-`OTA_CHECK_INTERVAL_MS` to be set:
+`OTA_CHECK_INTERVAL_MS` to be set. `OTA_RETRY_BASE_MS`, the wait before the
+first retry after a failed check, is optional (default 60 s):
 
 ```bash
 OTA_CHECK_INTERVAL_MS=60000 pio run -e nodemcuv2-debug -t upload
+OTA_CHECK_INTERVAL_MS=300000 OTA_RETRY_BASE_MS=10000 pio run -e nodemcuv2-debug -t upload
 pio device monitor --baud 115200
 ```
 

@@ -165,7 +165,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - Restore `include/ota_config.h` byte for byte; `git diff --ignore-cr-at-eol` must be empty.
   - This verifies the T005 and T006 adapter changes: the reason is visible in the status, and the three lookup durations of step 11 are recorded.
   - If a measured duration exceeds the limit in plan.md, stop and report it before opening the PR: the plan's limit is then wrong.
-- [X] T022 [US1] Push `feature/002-ota-check-observability` with an explicit refspec and open PR 1 into `develop`. Include the spec documents, and record the evidence and what was not run: no OTA update was run, because the install path is unchanged.
+- [X] T022 [US1] Push `feature/002-ota-check-observability` with an explicit refspec and open PR 1 into `develop`. Include the spec documents, and record the evidence and what was not run. (Done: PR #64; an OTA install of v0.4.0 through the new check code was run after all.)
 
 **Checkpoint**: US1 part A works on its own. MVP: the owner can see whether checks are healthy.
 
@@ -177,17 +177,17 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 **Independent Test**: Reset the lamp and note when Wi-Fi comes up in the serial log. The first check must follow within 10 s, without any manual trigger.
 
-- [ ] T023 [US2] After PR 1 is merged, create `feature/002-ota-check-schedule` from the current `develop` (CLAUDE.md branching rules).
-- [ ] T024 [US2] Rename `checkForUpdateIfDue()` to `tick()` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`, `src/main.cpp` and `test/test_ota_updater/test_ota_updater.cpp`. Make `checkForUpdate()` private, and let the tests that called it use `checkForUpdateNow()`, which does the same today. No behavior change. Commit as `refactor:`.
-- [ ] T025 [US2] Tests in `test/test_ota_updater/test_ota_updater.cpp` for the first check (`data-model.md` Schedule.firstCheckDone):
+- [X] T023 [US2] After PR 1 is merged, create `feature/002-ota-check-schedule` from the current `develop` (CLAUDE.md branching rules).
+- [X] T024 [US2] Rename `checkForUpdateIfDue()` to `tick()` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`, `src/main.cpp` and `test/test_ota_updater/test_ota_updater.cpp`. Make `checkForUpdate()` private, and let the tests that called it use `checkForUpdateNow()`, which does the same today. No behavior change. Commit as `refactor:`.
+- [X] T025 [US2] Tests in `test/test_ota_updater/test_ota_updater.cpp` for the first check (`data-model.md` Schedule.firstCheckDone):
   - the first `tick()` after construction checks at once, with the clock at 0, at an arbitrary value, or just before a wrap;
   - a second `tick()` right after it doesn't check;
   - a manual check before the first `tick()` doesn't prevent the immediate first automatic check.
-- [ ] T026 [US2] Tests for the regular interval after a check that reached the server (`data-model.md` Schedule.lastAutoCheckMs, Schedule.waitMs; FR-012, FR-014). File: `test/test_ota_updater/test_ota_updater.cpp`.
+- [X] T026 [US2] Tests for the regular interval after a check that reached the server (`data-model.md` Schedule.lastAutoCheckMs, Schedule.waitMs; FR-012, FR-014). File: `test/test_ota_updater/test_ota_updater.cpp`.
   - Outcomes covered: `UpToDate`, `InvalidVersion`, `UpdateFound` with a failed install.
   - The next automatic check is due when the elapsed time is ≥ the interval since the last automatic check started; that check is the reference.
   - Update the existing `PeriodicCheckDueTest` and `ElapsedSinceLastCheckTest` boundaries from `>` to `>=` (data-model due rule), and keep the rollover and "manual check doesn't move the timer" tests.
-- [ ] T027 [US2] Implement the schedule in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`:
+- [X] T027 [US2] Implement the schedule in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`:
   - replace `_lastCheckMs` with `_firstCheckDone`, `_lastAutoCheckMs` and `_waitMs`;
   - due rule `!firstCheckDone || now − lastAutoCheckMs >= waitMs`, in wrap-safe `uint32_t`;
   - `waitMs` is set to the interval when an automatic check completes.
@@ -206,12 +206,12 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 **Independent Test**: Block the update server and let an automatic check fail. Expected: `nextCheckInSeconds` is about 60, then about 120 after the next failure. Unblock: the next retry succeeds, and `nextCheckInSeconds` returns to the regular interval.
 
-- [ ] T028 [P] [US3] Add an optional `OTA_RETRY_BASE_MS` (default 60000) and `OtaConfig::RETRY_BASE_MS` in `include/ota_config.h`.
+- [X] T028 [P] [US3] Add an optional `OTA_RETRY_BASE_MS` (default 60000) and `OtaConfig::RETRY_BASE_MS` in `include/ota_config.h`.
   - An empty value from an unset environment variable must fall back to the default: `#if !defined(OTA_RETRY_BASE_MS) || (OTA_RETRY_BASE_MS + 0) == 0`.
   - In `platformio.ini`, pass `-D OTA_RETRY_BASE_MS=${sysenv.OTA_RETRY_BASE_MS}` in `nodemcuv2-debug` only.
   - Check that the debug build succeeds both with and without the variable set.
-- [ ] T029 [US3] Add a `retryBaseMs` constructor parameter to `OtaUpdater` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`, stored but not used yet. Pass `OtaConfig::RETRY_BASE_MS` from `src/main.cpp`, and 60000 from the test fixtures in `test/test_ota_updater/test_ota_updater.cpp`.
-- [ ] T030 [US3] Backoff tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` Schedule.waitMs; FR-013, FR-017, SC-005):
+- [X] T029 [US3] Add a `retryBaseMs` constructor parameter to `OtaUpdater` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`, stored but not used yet. Pass `OtaConfig::RETRY_BASE_MS` from `src/main.cpp`, and 60000 from the test fixtures in `test/test_ota_updater/test_ota_updater.cpp`.
+- [X] T030 [US3] Backoff tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` Schedule.waitMs; FR-013, FR-017, SC-005):
   - With a 24 h interval and a 60 s base, consecutive automatic failures wait 1, 2, 4 … 1024 min, then 24 h from the 12th failure on.
   - With a 5 min interval and a 10 s base, the cap is reached earlier.
   - After 40 or more failures there is no shift overflow, and the wait stays capped.
@@ -219,28 +219,28 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - A manual failure during a retry period increments the count without moving the next automatic check. The automatic wait after it uses the count at that moment (research R9).
   - No gap ever exceeds the interval.
   - SC-004: for outages that start at an automatic check and end at any minute up to 59, the first automatic check after the end comes no later than 35 minutes after it (24 h interval, 60 s base).
-- [ ] T031 [US3] Tests for `OtaStatus::nextCheckInSeconds` in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` Schedule.waitMs, derived `nextCheckInMs`; FR-016):
+- [X] T031 [US3] Tests for `OtaStatus::nextCheckInSeconds` in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` Schedule.waitMs, derived `nextCheckInMs`; FR-016):
   - 0 before the first check;
   - `(waitMs − elapsed) / 1000` after a check;
   - 0 when overdue;
   - correct across a wrap;
   - unchanged by status queries.
-- [ ] T032 [US3] Implement the backoff and `nextCheckInSeconds` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (`data-model.md` Schedule.waitMs, Schedule.nextCheckInMs (derived)):
+- [X] T032 [US3] Implement the backoff and `nextCheckInSeconds` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (`data-model.md` Schedule.waitMs, Schedule.nextCheckInMs (derived)):
   - After an automatic `FetchFailed`: `waitMs = min(retryBase << (n−1), interval)`, computed without overflow. Stop doubling once the value reaches the interval, or once n − 1 ≥ 32.
   - Otherwise: `waitMs = interval`.
 
   T030 and T031 pass.
-- [ ] T033 [US3] Test, then implement, `nextCheckInSeconds` in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`. Contract: [contracts/ota-status.md](contracts/ota-status.md).
-- [ ] T034 [P] [US3] Update the documentation:
+- [X] T033 [US3] Test, then implement, `nextCheckInSeconds` in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`. Contract: [contracts/ota-status.md](contracts/ota-status.md).
+- [X] T034 [P] [US3] Update the documentation:
   - `README.md`: the schedule (first check at start, retries, 24 h cap) and `nextCheckInSeconds`.
   - `CLAUDE.md`: the optional `OTA_RETRY_BASE_MS` in the debug command line.
 
 ### Evidence and PR 2 (US2 + US3)
 
-- [ ] T035 [US3] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change.
-- [ ] T036 [US3] On-device check with `OTA_CHECK_INTERVAL_MS=300000 OTA_RETRY_BASE_MS=10000` and the temporary `firmware-missing.bin` URL: [quickstart.md](quickstart.md) §2 steps 1, 2, 4 and 5. Step 1 must pass in 10 of 10 starts, at least 3 of them real power cycles (SC-001). Restore `include/ota_config.h` byte for byte.
-- [ ] T037 [US3] Full OTA path, [quickstart.md](quickstart.md) §3: with the real `FIRMWARE_URL`, the debug build installs the latest GitHub release through the new first check. This verifies the T005, T006, T027 and T032 path. Record how long the install blocked.
-- [ ] T038 [US3] Push `feature/002-ota-check-schedule` with an explicit refspec and open PR 2 into `develop` with the evidence, including the OTA update from T037.
+- [X] T035 [US3] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change.
+- [X] T036 [US3] On-device check with `OTA_CHECK_INTERVAL_MS=300000 OTA_RETRY_BASE_MS=10000` and the temporary `firmware-missing.bin` URL: [quickstart.md](quickstart.md) §2 steps 1, 2, 4 and 5. Step 1 must pass in 10 of 10 starts, at least 3 of them real power cycles (SC-001). Restore `include/ota_config.h` byte for byte.
+- [X] T037 [US3] Full OTA path, [quickstart.md](quickstart.md) §3: with the real `FIRMWARE_URL`, the debug build installs the latest GitHub release through the new first check. This verifies the T005, T006, T027 and T032 path. Record how long the install blocked.
+- [X] T038 [US3] Push `feature/002-ota-check-schedule` with an explicit refspec and open PR 2 into `develop` with the evidence, including the OTA update from T037.
 
 **Checkpoint**: lamps that are only on briefly get updates, and short outages cost minutes, not days.
 

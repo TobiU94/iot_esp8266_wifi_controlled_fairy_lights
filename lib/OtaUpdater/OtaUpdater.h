@@ -81,6 +81,9 @@ struct OtaStatus
     // Stored, not live: reported even if the query failed.
     LastInstall lastInstall;
     LastCheck lastCheck;
+    // Whole seconds until the next automatic check is due; 0 if it is due
+    // now, or before the first one (data-model.md, Schedule.nextCheckInMs).
+    uint32_t nextCheckInSeconds = 0;
 };
 
 class OtaUpdater
@@ -92,16 +95,21 @@ public:
         IVersionSource &versionSource,
         IFirmwareInstaller &firmwareInstaller,
         IClock &clock,
-        uint32_t checkIntervalMs);
+        uint32_t checkIntervalMs,
+        uint32_t retryBaseMs);
 
-    void checkForUpdate(); // called periodically from the loop
-    void checkForUpdateIfDue();
+    // Called on every pass of the loop: runs an automatic check when one is due.
+    void tick();
+    // Runs a check at once (POST /ota/check-now); doesn't move the automatic schedule.
     void checkForUpdateNow();
 
     const char *getCurrentFirmwareVersion() const;
     OtaStatus getUpdateStatus();
 
 private:
+    // One update check: fetch version.txt, record the outcome, install an update.
+    void checkForUpdate();
+
     bool fetchAvailableVersion(std::string &availableVersion);
 
     // True if `availableVersion` (from version.txt) is a release version that
@@ -116,6 +124,13 @@ private:
     // Replaces the last check record with `result`, at the current uptime.
     void recordCheck(CheckResult result, const std::string &error = "");
 
+    // Wait after an automatic check that ended as the last check record says:
+    // the retry wait after a failure, else the interval.
+    uint32_t waitAfterAutomaticCheck() const;
+
+    // Milliseconds until the next automatic check is due; 0 if due now.
+    uint32_t nextCheckInMs() const;
+
     // Age of an event that happened at uptime `atMs`, if it happened at all.
     EventAge ageOf(bool happened, uint64_t atMs) const;
 
@@ -127,7 +142,13 @@ private:
     IClock &_clock;
 
     uint32_t _checkIntervalMs;
-    uint32_t _lastCheckMs = 0;
+    uint32_t _retryBaseMs; // first retry wait after a failed automatic check
+
+    // Automatic schedule (data-model.md, Schedule). 32-bit wrap-safe: the
+    // waits are at most the interval. Manual checks change none of these.
+    bool _firstCheckDone = false;  // the first tick() checks at once
+    uint32_t _lastAutoCheckMs = 0; // clock when the last automatic check started
+    uint32_t _waitMs = 0;          // wait after _lastAutoCheckMs until the next one
 
     // Milliseconds since construction, without the 2^32 ms wrap of
     // IClock::millis() (data-model.md, "Event times").
