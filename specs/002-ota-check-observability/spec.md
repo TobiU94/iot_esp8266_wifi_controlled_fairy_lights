@@ -25,7 +25,7 @@ Today the owner can't tell whether that works:
 - The status shows only the *current* state, fetched live, not what the last automatic check
   did or when.
 
-This feature makes update checks **reliable** (an early first check after power-on, quicker
+This feature makes update checks **reliable** (a first check right after power-on, quicker
 retries after a failure) and **observable** (outcome, age and, when known, the real time of
 the last check and the last install attempt, plus when the next check is due).
 
@@ -36,6 +36,13 @@ the last check and the last install attempt, plus when the next check is due).
 | Q1 | Scope | **A** last check and its age, **B** first check soon after power-on, **C** retry sooner after a failed check. **Not** D (lights back on after an update restart): own follow-up spec; this spec only documents the current behavior. |
 | Q2 | How "when" is reported | **Both**: time elapsed since the event, always; the real date and time (UTC) once the lamp knows it. |
 | Q3 | Survive a restart? | **No**: all reported information covers the time since the lamp last started. |
+
+## Clarifications
+
+### Session 2026-12-13
+
+- Q: Should the lamp check for updates immediately once its network connection is up, retrying quickly (from 1 minute, doubling up to 24 hours) if the update server can't be reached? → A: Yes. First check immediately when the network connection is up, no start delay and no random spread; retries after 1, 2, 4, 8 … minutes, doubling, capped at the regular interval (24 h). Reason: after every start the relay is off, so a pending update is usually installed before anyone switches the lights on; a router that isn't ready yet only costs a few quick retries.
+- Q: When a check finds a new release while the lights are on, should the lamp install it right away, or wait until the lights are switched off? → A: Wait. While the lights are on, an automatic check postpones the install; the lamp installs as soon as the lights are switched off, or at the next automatic check anyway (at most one interruption, at most about one regular interval of delay). Reason: permanently powered lamps then update right after being switched off, unnoticed, while every lamp still updates within about a day.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -85,8 +92,9 @@ one failed check in a row. Restore access, trigger a check: it reports "up to da
 ### User Story 2 - A lamp that is only on for short periods still updates (Priority: P1)
 
 A lamp is powered on and off with the lights (wall switch, timer, power strip), for example
-every evening for a few hours. Shortly after each power-on, once its network connection
-is up, it checks for an update, and installs a newer release if there is one.
+every evening for a few hours. As soon as its network connection is up after each
+power-on, it checks for an update, and installs a newer release if there is one, usually
+before anyone has switched the lights on.
 
 **Why this priority**: Today such a lamp never reaches 24 hours of uptime, so it never
 checks and never receives fixes, including security and update-path fixes. It also makes
@@ -94,20 +102,21 @@ User Story 1 useful for these lamps: otherwise their status would always say "no
 since start".
 
 **Independent Test**: Power a lamp on, note when its network connection comes up, and
-confirm through the status (or the serial log) that the first check happens within the
-allowed window, without any manual trigger.
+confirm through the status (or the serial log) that the first check happens right after
+it, without any manual trigger.
 
 **Acceptance Scenarios**:
 
-1. **Given** a lamp is powered on and connects to the network, **When** 5 minutes have
-   passed since the connection came up, **Then** it has performed its first automatic
-   check.
+1. **Given** a lamp is powered on and connects to the network, **When** the connection is
+   up, **Then** the lamp starts its first automatic check within 10 seconds, without a
+   deliberate delay.
 2. **Given** the first check after power-on succeeded, **When** time passes without
    restart, **Then** the following automatic checks happen once per regular interval
    (24 hours), as before.
-3. **Given** several lamps lose power together and come back together, **When** they start,
-   **Then** their first checks are spread over the start window rather than all at the same
-   second.
+3. **Given** the lamp is on the network but the router's internet isn't up yet, **When** the
+   first check can't reach the update server, **Then** the lamp retries after 1 minute,
+   then 2, 4, 8 … minutes (User Story 3), so it succeeds within minutes of the internet
+   coming up.
 4. **Given** a lamp is powered on and a newer release is published, **When** the first
    check runs, **Then** the lamp installs it and restarts (see "Lights during an update
    restart").
@@ -116,9 +125,9 @@ allowed window, without any manual trigger.
 
 ### User Story 3 - A failed check is retried soon instead of the next day (Priority: P2)
 
-When a check can't reach the update server, the lamp tries again after 1 hour, then after 2,
-4, 8 and 16 hours, and then at the regular 24-hour interval, until a check reaches the
-server again. The status shows when the next automatic check is due.
+When a check can't reach the update server, the lamp tries again after 1 minute, then after
+2, 4, 8 … minutes, doubling each time, up to the regular 24-hour interval, until a check
+reaches the server again. The status shows when the next automatic check is due.
 
 **Why this priority**: Short outages (router restart, provider hiccup, server outage) are
 common. Without this, one unlucky moment delays an update by a full day, and with daily
@@ -126,16 +135,17 @@ power cycles possibly by many days. It is P2 because User Stories 1 and 2 alread
 problem visible and give every powered-on lamp a fresh first check.
 
 **Independent Test**: Block the update server for a lamp, let an automatic check fail, and
-confirm the status announces the next check about 1 hour later; restore access and confirm
+confirm the status announces the next check about 1 minute later and the one after that
+about 2 minutes later; restore access and confirm
 that check succeeds and the next one is announced at the regular interval.
 
 **Acceptance Scenarios**:
 
 1. **Given** an automatic check could not reach the update server, **When** the owner
-   queries the status, **Then** the next automatic check is announced in 1 hour.
+   queries the status, **Then** the next automatic check is announced in 1 minute.
 2. **Given** consecutive automatic checks keep failing to reach the server, **When** each
-   fails, **Then** the waiting time doubles (1, 2, 4, 8, 16 hours) and never exceeds the
-   regular interval (24 hours).
+   fails, **Then** the waiting time doubles (1, 2, 4, 8 … minutes, then hours) and never
+   exceeds the regular interval (24 hours).
 3. **Given** a retry reaches the update server, **When** it completes (with any other
    outcome), **Then** the failure count resets to zero and the next check is due after the
    regular interval.
@@ -149,14 +159,55 @@ that check succeeds and the next one is announced at the regular interval.
 
 ---
 
+### User Story 4 - An update doesn't switch off lights that are on (Priority: P2)
+
+A lamp stays powered for days; its lights are switched on and off through the lamp
+(by hand or by a home automation). When an automatic check finds a new release while the
+lights are on, the lamp doesn't install it yet. It installs as soon as the lights are
+switched off, so the restart goes unnoticed. If the lights are still on at the next
+automatic check, it installs then anyway, so no lamp stays behind for more than about a day.
+
+**Why this priority**: A permanently powered lamp checks at the same time every day (one
+regular interval after its last start), often in the evening when the lights are on.
+Without this, an update would switch the lights off in the middle of use and leave them off
+(see "Lights during an update restart"). It is P2 because the first check right after
+power-on already covers lamps that are powered with the lights.
+
+**Independent Test**: With the lights on, let an automatic check find a newer release:
+the status reports the update as postponed and the lights stay on. Switch the lights off:
+the lamp installs within seconds. Repeat with the lights left on: at the next automatic
+check the lamp installs anyway.
+
+**Acceptance Scenarios**:
+
+1. **Given** the lights are on, **When** an automatic check finds a newer release, **Then**
+   no install starts, the lights stay on, and the status reports that an update is waiting
+   for the lights to be switched off, with its version.
+2. **Given** an update is waiting, **When** the lights are switched off, **Then** the lamp
+   starts the install within 10 seconds.
+3. **Given** an update is waiting and the lights stay on, **When** the next automatic check
+   finds the release (or a newer one) still available, **Then** the lamp installs it even
+   though the lights are on.
+4. **Given** the lights are off (for example right after power-on), **When** an automatic
+   check finds a newer release, **Then** the lamp installs it at once.
+5. **Given** the owner triggers a manual check, **When** it finds a newer release, **Then**
+   the lamp installs it at once, whether the lights are on or not (the owner asked for it).
+6. **Given** an update is waiting, **When** the lamp loses power, **Then** the waiting
+   update is forgotten (Q3); the first check after the next power-on finds it again, with
+   the relay still off, and installs it.
+
+---
+
 ### Edge Cases
 
 - **Network connection not up at power-on** (router still starting): the first check waits
-  for the connection; the 5-minute window starts when the connection comes up. If the
-  connection is up but the internet isn't, the first check fails and the retry schedule
-  (User Story 3) takes over.
-- **Lamp switched off again before its first check**: no check happens in that run; the
-  next power-on starts a new window. Accepted (see Assumptions).
+  for the connection and runs as soon as it is up. If the connection is up but the
+  internet isn't, the first check fails and the quick retries (User Story 3) take over.
+- **Several lamps come back together after a power cut**: they check at about the same
+  time. Accepted: a household has only a few lamps.
+- **Lamp switched off again before its first check completes** (or before a failed first
+  check is retried successfully): no successful check in that run; the next power-on tries
+  again. Accepted (see Assumptions).
 - **Update found, install fails**: the check reports "new version found", the install
   attempt reports the failure; the next check follows the regular interval.
 - **Successful install**: the lamp restarts on the new firmware and everything reported
@@ -173,6 +224,13 @@ that check succeeds and the next one is announced at the regular interval.
 - **Status query while the update server is unreachable**: the reply still contains the
   last check, the last install attempt and the next check (as introduced in `v0.4.0` for the
   install attempt).
+- **Lights switched off and on again within seconds while an update is waiting**: the
+  install starts after the switch-off; a switch-on during the install is lost when the lamp
+  restarts. Accepted.
+- **A newer release appears while an update is waiting**: the next check finds the newer
+  one; the waiting update is replaced by it.
+- **The waiting release is withdrawn or the published information becomes invalid**: the
+  lamp installs only what a check confirms (FR-024).
 - **Several manual checks in quick succession**: each is reported; the failure count counts
   every check that couldn't reach the server, manual or automatic.
 
@@ -216,14 +274,13 @@ that check succeeds and the next one is announced at the regular interval.
 
 **Check schedule (User Stories 2 and 3)**
 
-- **FR-011**: After each start, the first automatic check MUST happen within 5 minutes after
-  the network connection comes up: after a fixed settling delay of 1 minute plus a random
-  delay of up to 4 minutes, chosen anew at each start.
+- **FR-011**: After each start, the first automatic check MUST start as soon as the network
+  connection is up (within 10 seconds), without a deliberate delay or random spread.
 - **FR-012**: After an automatic check that reached the update server, the next automatic
   check MUST be due one regular interval (24 hours) later.
 - **FR-013**: After an automatic check that could not reach the update server, the next
-  automatic check MUST be due after 1 hour, doubling with each further consecutive failure
-  (2, 4, 8, 16 hours), and never later than the regular interval.
+  automatic check MUST be due after 1 minute, doubling with each further consecutive
+  failure (2, 4, 8 … minutes), and never later than the regular interval.
 - **FR-014**: After *update information invalid* or a failed install attempt, the next
   automatic check MUST follow the regular interval.
 - **FR-015**: Manually triggered checks MUST NOT change when the next automatic check is due.
@@ -235,19 +292,47 @@ that check succeeds and the next one is announced at the regular interval.
 **Unchanged behavior and limits**
 
 - **FR-018**: What is installed and how (only a strictly newer, valid release; failure
-  leaves the running firmware in place) MUST NOT change.
+  leaves the running firmware in place) MUST NOT change; only *when* an install starts
+  changes (FR-021 to FR-025).
 - **FR-019**: All reported information MUST cover the time since the last start only (Q3);
   nothing is kept across a restart or power cut.
 - **FR-020**: A check, including the first one after start, MUST NOT block light control or
   the web interface for longer than a check does today.
 
+**Updates while the lights are on (User Story 4)**
+
+- **FR-021**: When an automatic check finds a newer release while the lights are on, the
+  lamp MUST NOT start the install; it MUST record the update as waiting for the lights to be
+  switched off. "Lights on" means the commanded relay state (the lamp has no feedback from
+  the lights, constitution Principle II).
+- **FR-022**: While an update is waiting, switching the lights off MUST start the install
+  within 10 seconds.
+- **FR-023**: If an update is still waiting at the next automatic check and that check finds
+  a newer release, the lamp MUST install it even though the lights are on. The schedule
+  after a postponing check follows the regular interval (FR-012).
+- **FR-024**: The lamp MUST install only a release that a check has confirmed as newer and
+  valid; an install started by switching the lights off uses the release found by the last
+  check.
+- **FR-025**: A newer release found while the lights are off, and any newer release found by
+  a manual check, MUST be installed at once (as today).
+- **FR-026**: The status MUST report whether an update is waiting for the lights to be
+  switched off, and its version.
+
 ### Lights during an update restart
 
 The lights' state after an update restart is unchanged by this feature: **the relay is off
-after every start, including the restart after an update.** Because the first check now
-happens a few minutes after power-on, an update will more often arrive while the lamp is in
-use, so the lights may go off a few minutes after being switched on and stay off until
-switched on again. This is a **known limitation**; keeping the lights' state across an
+after every start, including the restart after an update.** This feature makes that
+restart rarely noticeable:
+
+- The first check runs right after the network connection comes up, so a pending update
+  is usually installed while the relay is still off after power-on.
+- An automatic check that finds an update while the lights are on waits until they are
+  switched off (User Story 4).
+
+The lights can still go off because of an update in three cases: at the fallback install
+(FR-023), when a manual check finds an update while the lights are on (FR-025), and when
+the lights are switched on during an install that has already started. Then they stay off
+until switched on again. This is a **known limitation**; keeping the lights' state across an
 update restart is a separate follow-up feature (owner decision Q1, option D).
 
 ### Failure states (constitution Principle II)
@@ -258,6 +343,7 @@ update restart is a separate follow-up feature (owner decision Q1, option D).
 | Network time service | Real times reported. | Time obtained late: earlier events get their real time filled in. | Real time "not known"; checks and everything else unaffected; the lamp keeps trying. | Implausible time treated as "not known". |
 | Lamp's internal clock | Elapsed times and schedule correct. | n/a | n/a | Counter wrap-around is handled; elapsed times stay correct (FR-017). |
 | Firmware install | (unchanged from `v0.4.0`) failure reported with reason; running firmware kept. | n/a | n/a | n/a |
+| Light state (commanded relay state) | Install waits while the lights are on, starts when they are switched off. | n/a | n/a | n/a (no feedback: the lamp can't tell whether the lights actually light; it uses the commanded state). |
 
 The lamp can't detect whether the update server is unreachable because of the lamp's own
 network, the router, the internet provider or the server; all are reported as *could not
@@ -266,11 +352,14 @@ reach*, with the low-level reason.
 ### Network exposure (constitution Principle IV)
 
 - The status (already unauthenticated) additionally reveals: check outcomes and reasons,
-  failure count, elapsed and real times, and the next check time. No secrets. The README's
+  failure count, elapsed and real times, the next check time, and whether an update is
+  waiting (with its version). No secrets. The README's
   list of unauthenticated data MUST include them.
 - New outbound traffic: requests to a network time service. Nothing is sent but the
   standard time request; no new inbound endpoint is added.
-- No new state-changing endpoint is added.
+- No new state-changing endpoint is added. Switching the lights off (an existing,
+  unauthenticated command) can now also start a waiting install; it can't start an install
+  that a check didn't find.
 
 ### Key Entities
 
@@ -281,6 +370,9 @@ reach*, with the low-level reason.
   attempt; gains the same "when" information as the check record.
 - **Check schedule**: when the next automatic check is due; driven by the start time, the
   regular interval and the retry rule.
+- **Waiting update**: a newer release found by an automatic check while the lights were on,
+  with its version; cleared when installed, replaced by a newer find, or forgotten at a
+  restart.
 - **Time reference**: whether the real time is known since start and, if so, the relation
   between the lamp's internal clock and real time, used to derive real times of events.
 
@@ -288,27 +380,32 @@ reach*, with the low-level reason.
 
 ### Measurable Outcomes
 
-- **SC-001**: A lamp that is powered on performs its first update check within 5 minutes
+- **SC-001**: A lamp that is powered on starts its first update check within 10 seconds
   after its network connection comes up, in 10 of 10 power-ons during on-device testing.
 - **SC-002**: A lamp that is on for at least 10 minutes a day receives a newly published
   release on the first day it is on after publication.
 - **SC-003**: From a single status query, the owner can tell for the last check: what
   happened, how long ago, the real time (once known), and how many checks in a row failed,
   without a serial cable.
-- **SC-004**: After an outage of the update server shorter than 1 hour, the lamp's next
-  automatic check succeeds no later than 1 hour after the failed check.
+- **SC-004**: After an outage of the update server (or of the router's internet) shorter
+  than 1 hour, the lamp's next automatic check succeeds no later than 35 minutes after the
+  outage ends.
 - **SC-005**: While the lamp runs, the gap between two automatic checks never exceeds 24
   hours.
 - **SC-006**: 20 consecutive status queries leave the reported check outcome, failure count
   and next-check time unchanged (apart from the elapsed times growing).
 - **SC-007**: When the time service is unreachable, light control and the status respond as
   quickly as with the time service reachable, and update checks still happen on schedule.
+- **SC-008**: In on-device testing, a release found while the lights are on doesn't switch
+  them off; it is installed within 10 seconds after they are switched off, or at the next
+  automatic check if they stay on: no lamp misses a release for more than one regular
+  interval plus its retries.
 
 ## Assumptions
 
-- **Defaults chosen in the spec** (changeable via `/speckit-clarify`): first check 1 minute
-  plus up to 4 minutes random after the network connection; retries after 1, 2, 4, 8, 16
-  hours, capped at the regular interval of 24 hours; reasons limited like install errors
+- **Defaults chosen in the spec** (changeable via `/speckit-clarify`): retries after 1, 2,
+  4, 8 … minutes, doubling, capped at the regular interval of 24 hours (first check right
+  after the network connection: see Clarifications); reasons limited like install errors
   (at most 64 printable characters); real time in UTC, second precision; elapsed times in
   seconds.
 - The regular interval stays 24 hours for release builds. Debug builds keep a configurable
@@ -317,16 +414,18 @@ reach*, with the low-level reason.
 - *Faster retries* apply only when the update server can't be reached. Invalid update
   information and failed installs keep the regular interval.
 - A manual check is reported like an automatic one and counts toward the failure count, but
-  doesn't move the automatic schedule (as today).
-- Lamps that are switched off again within a few minutes of power-on may not check in that
-  run; this is accepted.
+  doesn't move the automatic schedule (as today), and installs a newer release at once,
+  whatever the lights' state: it is an explicit request by the owner.
+- Lamps that are switched off again within seconds of power-on, or before the router's
+  internet is up, may not check successfully in that run; this is accepted.
 - The network time service is a standard public one (or the home router, if it offers one);
   the choice is made in the plan. Lamps have no battery-backed clock.
 - How the status is structured for the new information follows the existing layout of the
   status reply (nested objects next to the existing install record), so existing readers
   are unaffected.
-- The number of lamps per household is small (a few); spreading the first check over a few
-  minutes is enough to avoid all lamps querying the server at once.
-- Out of scope: keeping lights on across an update restart (follow-up spec), keeping
+- The number of lamps per household is small (a few); their first checks after a shared
+  power cut may coincide, which the update server handles without any spreading.
+- Out of scope: keeping lights on across an update restart (follow-up spec), a grace
+  period before a waiting install after the lights are switched off, keeping
   information across restarts (Q3), signed firmware images (finding C3), authentication of
   the lamp's endpoints.
