@@ -43,6 +43,7 @@ OtaUpdater::OtaUpdater(
     IVersionSource &versionSource,
     IFirmwareInstaller &firmwareInstaller,
     IClock &clock,
+    const ILightState &lights,
     uint32_t checkIntervalMs,
     uint32_t retryBaseMs)
     : _buildInfo(buildInfo),
@@ -50,6 +51,7 @@ OtaUpdater::OtaUpdater(
       _versionSource(versionSource),
       _firmwareInstaller(firmwareInstaller),
       _clock(clock),
+      _lights(lights),
       _checkIntervalMs(checkIntervalMs),
       _retryBaseMs(retryBaseMs),
       _lastSeenMs(clock.millis()) {};

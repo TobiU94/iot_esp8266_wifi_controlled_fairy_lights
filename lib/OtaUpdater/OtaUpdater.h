@@ -5,6 +5,7 @@
 #include <string>
 
 #include "BuildInfo.h"
+#include "ILightState.h"
 #include "OtaDependencies.h"
 
 // Longest error text the updater reports (install and check errors alike).
@@ -95,6 +96,7 @@ public:
         IVersionSource &versionSource,
         IFirmwareInstaller &firmwareInstaller,
         IClock &clock,
+        const ILightState &lights,
         uint32_t checkIntervalMs,
         uint32_t retryBaseMs);
 
@@ -140,6 +142,7 @@ private:
     IVersionSource &_versionSource;
     IFirmwareInstaller &_firmwareInstaller;
     IClock &_clock;
+    const ILightState &_lights;
 
     uint32_t _checkIntervalMs;
     uint32_t _retryBaseMs; // first retry wait after a failed automatic check

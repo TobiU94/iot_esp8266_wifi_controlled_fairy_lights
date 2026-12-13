@@ -227,6 +227,7 @@ namespace
         StrictMock<MockVersionSource> versionSource;
         StrictMock<MockFirmwareInstaller> firmwareInstaller;
         FakeClock clock;
+        FakeLightState lights; // off: automatic installs run at once
 
         OtaUpdater updater{
             buildInfo,
@@ -234,6 +235,7 @@ namespace
             versionSource,
             firmwareInstaller,
             clock,
+            lights,
             CHECK_INTERVAL_MS,
             RETRY_BASE_MS};
     };
@@ -1109,6 +1111,7 @@ namespace
         StrictMock<MockVersionSource> versionSource;
         StrictMock<MockFirmwareInstaller> firmwareInstaller;
         FakeClock clock;
+        FakeLightState lights; // off: automatic installs run at once
         std::unique_ptr<OtaUpdater> updater;
 
         void start(uint32_t checkIntervalMs, uint32_t retryBaseMs, uint32_t startMs = 0)
@@ -1116,7 +1119,7 @@ namespace
             clock.currentMs = startMs;
             updater = std::make_unique<OtaUpdater>(
                 buildInfo, FIRMWARE_URL, versionSource, firmwareInstaller, clock,
-                checkIntervalMs, retryBaseMs);
+                lights, checkIntervalMs, retryBaseMs);
         }
 
         // A tick() that must run an automatic check, fetching with `action`.

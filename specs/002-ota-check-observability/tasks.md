@@ -259,7 +259,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 - [X] T040 [P] [US4] Add `ILightState` in the new header `lib/Hal/ILightState.h` per [contracts/core-boundaries.md](contracts/core-boundaries.md#new-ilightstate-research-r6) (research R6). Add `FakeLightState` (a public `bool on = false`, like `FakeClock`) to `test/mocks/MockOtaDependencies.h`.
 - [X] T041 [P] [US4] Tests in `test/test_relay_controller/test_relay_controller.cpp` that `RelayController` used as an `ILightState &` reports `lightsOn()`: `false` after `begin()`, `true` after `turnOn()`, `false` after `turnOff()`.
 - [X] T042 [US4] Make `RelayController` implement `ILightState` (include `ILightState.h`) in `lib/RelayController/RelayController.h` and `.cpp`: `lightsOn()` returns the commanded state, the same as `isOn()` (Principle II). T041 passes.
-- [ ] T043 [US4] Add an `ILightState &` constructor parameter to `OtaUpdater` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (include `ILightState.h`), stored but not used yet. Check that both `pio test -e native` and the release build resolve the header from `lib/Hal/`.
+- [X] T043 [US4] Add an `ILightState &` constructor parameter to `OtaUpdater` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (include `ILightState.h`), stored but not used yet. Check that both `pio test -e native` and the release build resolve the header from `lib/Hal/`.
   - Test fixtures in `test/test_ota_updater/test_ota_updater.cpp` pass a `FakeLightState` that is off, so existing behavior is unchanged.
   - In `src/main.cpp`, construct `relay` before `otaUpdater` and inject it.
 - [ ] T044 [US4] Tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` WaitingUpdate.waiting, WaitingUpdate.version; FR-021, FR-025):
