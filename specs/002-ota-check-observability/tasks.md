@@ -155,7 +155,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - every `v0.4.0` field still present with the same values (T002 cases extended);
   - the largest possible reply fitting `OtaStatusJson::BUFFER_SIZE`: 64-character current version and errors, maximum `uint32_t` and `uint64_t` values.
 - [X] T018 [US1] Extend `lib/OtaStatusJson/OtaStatusJson.cpp` to produce the T017 body and recompute `BUFFER_SIZE` from the format and the field maximums. In `lib/LightWebServer/LightWebServer.cpp`, make the reply buffer `static`. T017 passes.
-- [ ] T019 [P] [US1] Document `lastCheck` and `agoSeconds` in the `/ota/status` section of `README.md`: meanings, `null` cases, and that status queries don't count as checks.
+- [X] T019 [P] [US1] Document `lastCheck` and `agoSeconds` in the `/ota/status` section of `README.md`: meanings, `null` cases, and that status queries don't count as checks.
 
 ### Evidence and PR 1
 
