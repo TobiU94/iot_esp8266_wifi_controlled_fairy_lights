@@ -44,6 +44,11 @@ the last check and the last install attempt, plus when the next check is due).
 - Q: Should the lamp check for updates immediately once its network connection is up, retrying quickly (from 1 minute, doubling up to 24 hours) if the update server can't be reached? → A: Yes. First check immediately when the network connection is up, no start delay and no random spread; retries after 1, 2, 4, 8 … minutes, doubling, capped at the regular interval (24 h). Reason: after every start the relay is off, so a pending update is usually installed before anyone switches the lights on; a router that isn't ready yet only costs a few quick retries.
 - Q: When a check finds a new release while the lights are on, should the lamp install it right away, or wait until the lights are switched off? → A: Wait. While the lights are on, an automatic check postpones the install; the lamp installs as soon as the lights are switched off, or at the next automatic check anyway (at most one interruption, at most about one regular interval of delay). Reason: permanently powered lamps then update right after being switched off, unnoticed, while every lamp still updates within about a day.
 
+### Session 2026-12-13 (consistency analysis)
+
+- Q: Which release does an install started by switching the lights off get: exactly the version the check found, or the newest published release? → A: The newest published release, through the same download link as today (FR-024). Reason: the download path stays unchanged; a per-version link would tie lamps to the tag naming. A withdrawn release costs at most one restart without a change.
+- Q: How is "the time service doesn't slow the lamp down" measured? → A: Switching the lights on and off answers within 1 second with the time service unreachable, as with it reachable, and asking for the time never waits (SC-007). The status reply isn't used: its live lookup takes seconds anyway.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See whether the last update check worked (Priority: P1)
@@ -227,10 +232,14 @@ check the lamp installs anyway.
 - **Lights switched off and on again within seconds while an update is waiting**: the
   install starts after the switch-off; a switch-on during the install is lost when the lamp
   restarts. Accepted.
-- **A newer release appears while an update is waiting**: the next check finds the newer
-  one; the waiting update is replaced by it.
+- **A newer release appears while an update is waiting**: the next automatic check finds
+  the newer one and installs it, even with the lights on (FR-023). If the lights are
+  switched off before that check, the install gets the newer release too (FR-024).
 - **The waiting release is withdrawn or the published information becomes invalid**: the
-  lamp installs only what a check confirms (FR-024).
+  next check clears the waiting update (FR-024). If the lights are switched off before
+  that check, the install gets the newest remaining release; if that is the running
+  version, the lamp only restarts once without a change. Accepted: releases are not
+  withdrawn in normal operation.
 - **Several manual checks in quick succession**: each is reported; the failure count counts
   every check that couldn't reach the server, manual or automatic.
 
@@ -310,9 +319,10 @@ check the lamp installs anyway.
 - **FR-023**: If an update is still waiting at the next automatic check and that check finds
   a newer release, the lamp MUST install it even though the lights are on. The schedule
   after a postponing check follows the regular interval (FR-012).
-- **FR-024**: The lamp MUST install only a release that a check has confirmed as newer and
-  valid; an install started by switching the lights off uses the release found by the last
-  check.
+- **FR-024**: The lamp MUST start an install only after a check has confirmed a valid,
+  newer release. The install gets the newest published release at that moment, which is
+  the confirmed release or a later one, the same way as today. A check that finds no newer
+  release, or invalid update information, clears a waiting update.
 - **FR-025**: A newer release found while the lights are off, and any newer release found by
   a manual check, MUST be installed at once (as today).
 - **FR-026**: The status MUST report whether an update is waiting for the lights to be
@@ -394,8 +404,9 @@ reach*, with the low-level reason.
   hours.
 - **SC-006**: 20 consecutive status queries leave the reported check outcome, failure count
   and next-check time unchanged (apart from the elapsed times growing).
-- **SC-007**: When the time service is unreachable, light control and the status respond as
-  quickly as with the time service reachable, and update checks still happen on schedule.
+- **SC-007**: When the time service is unreachable, switching the lights on and off answers
+  within 1 second, as with the time service reachable; asking for the real time never
+  makes the lamp wait; and update checks still happen on schedule.
 - **SC-008**: In on-device testing, a release found while the lights are on doesn't switch
   them off; it is installed within 10 seconds after they are switched off, or at the next
   automatic check if they stay on: no lamp misses a release for more than one regular

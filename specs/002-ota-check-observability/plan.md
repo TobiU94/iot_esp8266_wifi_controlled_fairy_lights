@@ -51,18 +51,26 @@ doubles and fake clocks; on-device check per [quickstart.md](quickstart.md)
 
 - First check ≤ 10 s after Wi-Fi is up (SC-001).
 - A waiting install starts ≤ 10 s after `/off` (FR-022).
-- Status replies as fast as today (SC-007).
+- `/on` and `/off` answer within 1 s, with or without the time service (SC-007).
 
 **Constraints**:
 
-- No new blocking in `loop()`: checks and installs block as today (FR-020).
+- No new kind of blocking in `loop()`: checks and installs block as today (FR-020).
+- **Blocking limit (Principle VIII)**: one version lookup blocks `loop()` for at most
+  about 60 s in the worst case (two hosts because of GitHub's redirect, each with DNS
+  ≤ 10 s plus four network waits ≤ 5 s with an explicit `http.setTimeout(5000)`),
+  typically 2–4 s. Measured values are recorded in PR 1. An install blocks until the
+  restart or the failure, as today, with each stall ≤ 8 s; its duration is measured in
+  the full OTA check. Details: research R11. Freeing checks from blocking stays
+  finding C5.
 - Overflow-safe interval arithmetic.
 - No Arduino `String` in core logic.
-- The status buffer, about 640 bytes, is `static`.
+- The status buffer, about 640 bytes, is `static`; RAM use is reported with the image size in each PR.
 - The image must fit the OTA budget: today 493,975 of 1,044,464 bytes.
 
-**Scale/Scope**: one lamp, one owner; about 6 core and adapter files changed, 2 new
-adapters and contracts; an estimated 60–80 new native tests
+**Scale/Scope**: one lamp, one owner. About 8 existing files changed; new: 2 contracts
+(`IWallClock`, `ILightState`), 1 adapter (`Esp8266WallClock`) and 2 pure modules
+(`OtaStatusJson`, `UtcTime`); an estimated 60–80 new native tests
 
 No NEEDS CLARIFICATION items remain: the spec's clarifications and research R1–R12
 settled them.
@@ -80,16 +88,16 @@ settled them.
 | V. Incremental change | Four PRs, each test-first and each leaving `develop` releasable (trajectory below). The rename `checkForUpdateIfDue()` → `tick()` is its own commit, with no behavior change. | Pass |
 | VI. Tests and gates | Everything above runs in native tests with fake clocks. Each new or changed adapter has a verification record (below). | Pass |
 | VII. Labeled evidence | Each PR uses the template's evidence types (native test, firmware build, board upload, on-device check, OTA update). README updated with the new status fields. | Pass |
-| VIII. Timing discipline | `tick()` only does work when a check is due or an update waits. SNTP is asynchronous in lwIP. Wait math is wrap-safe in 32 bits; event ages use a 64-bit uptime (data model). | Pass |
+| VIII. Timing discipline | The blocking limit of a lookup is written down (Constraints) and enforced by an explicit timeout, then measured. `tick()` only does work when a check is due or an update waits, and allocates nothing otherwise. SNTP is asynchronous in lwIP. Wait math is wrap-safe in 32 bits; event ages use a 64-bit uptime (data model). RAM and flash use are reported in each PR. | Pass |
 | IX. Simplicity | Two small contracts with one method each; no observer framework. `OtaUpdater` keeps one job: deciding when to check and when to install. JSON formatting moves out of the web server's request handler into a pure formatter (`lib/OtaStatusJson/`), so it can be tested natively; the handler only sends. | Pass |
 
 ### Adapter verification records (Principle VI)
 
 | Adapter | Change | Verification |
 |---|---|---|
-| `Esp8266VersionSource` | Returns `VersionFetch` with an error reason | Not natively testable (HTTPClient). On-device: quickstart steps 4–5, reason visible in `/ota/status`. Unverified until then. |
+| `Esp8266VersionSource` | Returns `VersionFetch` with an error reason; explicit 5 s network timeout | Not natively testable (HTTPClient). On-device: quickstart steps 4–5 (reason visible in `/ota/status`) and step 11 (lookup duration). Unverified until then. |
 | `Esp8266WallClock` | New: `configTime`, `time(nullptr)` | Not natively testable (lwIP SNTP). On-device: quickstart steps 3 and 10. Plausibility and formatting are core logic and natively tested. |
-| `RelayController` as `ILightState` | `lightsOn()` returns the commanded state | Native test in `test_relay_controller` with the HAL mock. |
+| `RelayController` as `ILightState` (`lib/Hal/ILightState.h`) | `lightsOn()` returns the commanded state | Native test in `test_relay_controller` with the HAL mock. |
 | `LightWebServer` | Status JSON gains fields | The JSON is built by the pure `OtaStatusJson` formatter, natively tested, with the buffer size pinned by a test of the largest reply. The handler only sends it with the status code. On-device: quickstart steps 1–2. |
 | `src/main.cpp` | Wires the new contracts, calls `tick()` | Firmware build, plus on-device quickstart §2 and §3. |
 
@@ -106,7 +114,8 @@ PR 1: Observable checks ──> PR 2: New schedule ──> PR 3: Lights-aware in
 
 ### PR 1: Observable checks (User Story 1, without real time)
 
-- `IVersionSource` → `VersionFetch` (contract, mock, adapter).
+- `IVersionSource` → `VersionFetch` (contract, mock, adapter). The adapter sets an
+  explicit 5 s network timeout; the lookup duration is measured (quickstart step 11).
 - `CheckRecord`: outcome, sanitized reason, consecutive failures. Manual and automatic
   checks both record; the status lookup doesn't (FR-005).
 - 64-bit uptime in the core; `agoSeconds` for `lastCheck` and `lastInstall`.
@@ -115,8 +124,8 @@ PR 1: Observable checks ──> PR 2: New schedule ──> PR 3: Lights-aware in
 - `/ota/status` gains `lastCheck` (with `at` always `null` for now). The buffer becomes
   `static`, and a test pins the largest reply.
 - README: status fields.
-- Evidence: native tests, release build and flash size, on-device steps 1, 2, 4 (reason
-  only).
+- Evidence: native tests, release build with flash and RAM size, on-device steps 1, 2,
+  4 (reason only) and 11.
 
 ### PR 2: New schedule (User Stories 2 and 3)
 
@@ -134,7 +143,7 @@ PR 1: Observable checks ──> PR 2: New schedule ──> PR 3: Lights-aware in
 
 ### PR 3: Lights-aware install (User Story 4)
 
-- `ILightState`, implemented by `RelayController`, injected into `OtaUpdater`.
+- `ILightState` in `lib/Hal/ILightState.h`, implemented by `RelayController`, injected into `OtaUpdater`.
 - Waiting update: postpone while the lights are on. `tick()` installs within one loop
   pass after the lights go off. The next automatic check that finds an update installs
   it anyway. A manual check installs at once.
@@ -147,7 +156,7 @@ PR 1: Observable checks ──> PR 2: New schedule ──> PR 3: Lights-aware in
 - Plausibility floor: the build time, else 2026-12-13T00:00:00Z. Pure ISO 8601
   formatting; `at` filled in for `lastCheck` and `lastInstall`.
 - Spec Network exposure: outbound NTP documented in the README.
-- Evidence: on-device steps 3 and 10.
+- Evidence: on-device steps 3 and 10, and the full OTA path, because `setup()` changed (Principle III).
 
 ### Release
 
@@ -155,7 +164,7 @@ PR 1: Observable checks ──> PR 2: New schedule ──> PR 3: Lights-aware in
   the on-device check of the candidate firmware (Safety and Release Constraints).
 - Back-merge `main` → `develop`.
 - Watch the lamp: `/build/info` shows the new version, and `/ota/status` shows
-  `upToDate` and a next check about 24 h away.
+  `upToDate` and a next check about 24 h away. Record the result in the back-merge PR.
 
 **Why this order:** PR 1 changes nothing in *when* things happen, so it carries the lowest
 risk and makes the later PRs observable. PR 2 delivers the main value: short-powered lamps
@@ -187,15 +196,17 @@ specs/002-ota-check-observability/
 
 ```text
 include/
-├── ota_config.h                 # + OTA_RETRY_BASE_MS (optional, default 60000)
+├── ota_config.h                 # + OTA_RETRY_BASE_MS (optional, default 60000), HTTP_TIMEOUT_MS
 └── BuildInfo.h                  # build time feeds the plausibility floor
 lib/
 ├── OtaUpdater/
-│   ├── OtaDependencies.h        # VersionFetch; + IWallClock, ILightState
+│   ├── OtaDependencies.h        # VersionFetch; + IWallClock
 │   ├── OtaUpdater.h/.cpp        # CheckRecord, schedule, waiting update, tick(), 64-bit uptime
 │   └── UtcTime.h/.cpp           # new: plausibility, ISO 8601 formatting (pure)
+├── Hal/
+│   └── ILightState.h            # new: "are the lights on?" contract
 ├── Esp8266Ota/
-│   ├── Esp8266VersionSource.h   # returns VersionFetch with reason
+│   ├── Esp8266VersionSource.h   # returns VersionFetch with reason, explicit timeout
 │   └── Esp8266WallClock.h       # new: configTime / time(nullptr)
 ├── OtaStatusJson/               # new: pure /ota/status formatter (moved out of LightWebServer)
 ├── RelayController/             # implements ILightState
@@ -208,11 +219,12 @@ test/
 ├── test_utc_time/               # new: plausibility, formatting
 └── test_relay_controller/       # lightsOn()
 README.md                        # /ota/status fields, NTP, schedule
+CLAUDE.md                        # architecture table: new contracts and modules
 ```
 
 **Structure Decision**: Existing layout. New code follows the layer table in CLAUDE.md:
-contracts in `OtaDependencies.h`, core in `lib/OtaUpdater/`, adapters in `lib/Esp8266Ota/`,
-composition in `src/main.cpp`.
+contracts in `OtaDependencies.h` and `lib/Hal/`, core in `lib/OtaUpdater/` and
+`lib/OtaStatusJson/`, adapters in `lib/Esp8266Ota/`, composition in `src/main.cpp`.
 
 ## Post-design Constitution Re-check
 
@@ -225,10 +237,11 @@ The design artifacts ([data-model.md](data-model.md), [contracts/](contracts/),
 - No new endpoint.
 - Every adapter has a verification route.
 
-One interpretation is recorded for review in `/speckit-analyze`: FR-024 says a waiting
-install "uses the release found by the last check". The plan downloads the then-latest
-release (research R7), which can only be the same release or a newer one. The status
-reports the version that was waiting.
+The consistency analysis (2026-12-13) found one constitution gap and settled it with the
+owner: the blocking limit of a lookup (Principle VIII) is now written down, enforced by an
+explicit timeout and measured (Constraints, research R11). Also decided: FR-024 now says
+an install gets the newest published release (research R7); `ILightState` lives in
+`lib/Hal/` (research R6); SC-007 is measured on `/on` and `/off`.
 
 ## Complexity Tracking
 

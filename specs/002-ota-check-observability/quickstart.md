@@ -36,7 +36,7 @@ then fail harmlessly with a 404. Restore the file afterwards, byte-identical.
 
 | # | Action | Expected in `GET http://<lamp>/ota/status` and the serial log |
 |---|---|---|
-| 1 | Reset the board, query status at once after Wi-Fi is up | First check logged within 10 s of Wi-Fi up (SC-001); `lastCheck.result` `updateFound`, `lastInstall` `failed`, 404 |
+| 1 | Start the lamp 10 times: at least 3 real power cycles (unplug), the rest resets; query status at once after Wi-Fi is up | Each time, `Fetching version.txt` logged within 10 s of Wi-Fi up (SC-001); `lastCheck.result` `updateFound`, `lastInstall` `failed`, 404 |
 | 2 | Query status 20 times | `lastCheck`, `consecutiveFailures`, `nextCheckInSeconds` unchanged apart from ages counting (SC-006) |
 | 3 | Wait ~1 min, query | `lastCheck.at` and `lastInstall.at` filled with a plausible UTC time, including for events before the time arrived (FR-008) |
 | 4 | Make `version.txt` unreachable (e.g. block the lamp's internet at the router), reset | `fetchFailed` with a reason; retries at 10, 20, 40 … s; `consecutiveFailures` counts up; `nextCheckInSeconds` matches |
@@ -45,7 +45,8 @@ then fail harmlessly with a 404. Restore the file afterwards, byte-identical.
 | 7 | `/off` | Install starts within 10 s (404 → `lastInstall` `failed`); `waitingUpdate` `null` |
 | 8 | `/on`, two automatic checks | First postpones, second installs anyway (fallback, FR-023) |
 | 9 | `/on`, `/ota/check-now` | Installs at once; `nextCheckInSeconds` not reset (FR-015, FR-025) |
-| 10 | Block NTP only (or start without internet), toggle lights, query status | Responses as quick as before; `at` fields `null`; checks on schedule (SC-007) |
+| 10 | Time `/on` and `/off` (`curl -w '%{time_total}'`) with NTP reachable; then block NTP only (or start without internet) and time them again; query status | `/on` and `/off` answer within 1 s both ways; `at` fields `null` while blocked; checks on schedule (SC-007) |
+| 11 | Time a version lookup from the serial log (`Fetching version.txt` to the check's result): normal; router without internet; update server not answering (e.g. a firewall rule that drops traffic to GitHub) | Each within the limit in [plan.md](plan.md) (≤ ~60 s), normally 2–4 s; record the three values in the PR (Principle VIII) |
 
 Then restore `include/ota_config.h`, rebuild, and confirm `git diff --ignore-cr-at-eol` shows
 no change to it.
@@ -53,6 +54,9 @@ no change to it.
 ## 3. Full OTA path (before the release)
 
 With the real `FIRMWARE_URL`, let the debug build install the latest release from GitHub
-(as for `v0.3.1` in the C2 check): proves the changed check path still installs. After the
+(as for `v0.3.1` in the C2 check): proves the changed check path still installs. Record
+how long the install blocked, from the start of the download to the restart (research
+R11). After the
 release, confirm the lamp reports the new version in `/build/info` and a sensible
-`/ota/status` (`lastCheck.result` `upToDate`, `nextCheckInSeconds` ≈ 86400).
+`/ota/status` (`lastCheck.result` `upToDate`, `nextCheckInSeconds` ≈ 86400), and record it
+in the back-merge PR.

@@ -91,8 +91,11 @@ R12).
 
 ## R6. Knowing whether the lights are on
 
-- **Decision**: New contract `ILightState { virtual bool lightsOn() const = 0; }`,
-  implemented by `RelayController` (its existing `isOn()`, the commanded state).
+- **Decision**: New contract `ILightState { virtual bool lightsOn() const = 0; }` in its own
+  header `lib/Hal/ILightState.h`, next to `IHal.h`, implemented by `RelayController` (its
+  existing `isOn()`, the commanded state). Owner decision in the consistency analysis: in
+  the OTA library's contract file, the relay code would depend on the OTA library; in
+  `lib/Hal/` it adds no dependency to the relay code, which already uses `IHal.h`.
   `OtaUpdater` gets it by reference and polls it in `tick()`: while an update is waiting
   and `lightsOn()` is false, it starts the install.
 - **Rationale**: Polling once per `loop()` pass reacts within milliseconds (spec FR-022,
@@ -101,17 +104,20 @@ R12).
   Principle II).
 - **Alternatives considered**: The `/off` handler calls the updater: couples an adapter to
   update policy and misses other ways the lights may be switched later (MQTT, a button).
-  An observer on `RelayController`: more machinery for the same effect.
+  An observer on `RelayController`: more machinery for the same effect. A wrapper class in
+  `src/main.cpp` forwarding `relay.isOn()`: clean too, but not natively testable.
 
 ## R7. What a waiting install installs
 
 - **Decision**: The firmware URL stays `releases/latest/download/firmware.bin`. A waiting
   install is only started after an automatic check confirmed a newer valid release
-  (spec FR-024). When it starts, it downloads the then-latest release, which is the
+  (spec FR-024, worded this way by owner decision in the consistency analysis). When it starts, it downloads the then-latest release, which is the
   confirmed one or a later one.
 - **Rationale**: Releases only move forward (CI calculates increasing versions), so "latest
   at install time" is never older than the confirmed version. Installing by tag would need a
-  per-version URL, which the release layout doesn't use today.
+  per-version URL, which the release layout doesn't use today, and would tie lamps in the
+  field to the tag naming `v<version>`. A withdrawn release costs at most one restart
+  without a change (spec Edge Cases).
 - **Alternatives considered**: Re-check `version.txt` right before a waiting install: one
   more request and blocking time for a case that can only get newer. Recorded as a possible
   refinement, not needed for the spec.
@@ -149,9 +155,24 @@ R12).
 
 ## R11. Blocking, memory and flash
 
-- **Decision**: No new blocking: SNTP runs in lwIP; status building is in-memory. Checks and
-  installs keep blocking `loop()` as today (finding C5, spec FR-020). The waiting install
-  starts in `tick()`, after the `/off` reply has been sent.
+- **Decision**: No new kind of blocking: SNTP runs in lwIP; status building is in-memory.
+  Checks and installs keep blocking `loop()` as today (finding C5, spec FR-020), but checks
+  now happen more often (at every start, and retries during outages). So the limit of one
+  version lookup is made explicit and written down (Principle VIII, owner decision in the
+  consistency analysis):
+  - `Esp8266VersionSource` sets `http.setTimeout(5000)` explicitly (today's library
+    default, now independent of it); `OtaConfig::HTTP_TIMEOUT_MS` holds the value.
+  - Upper limit of one lookup, derived from ESP8266 core 3.1.2: per host, DNS ≤ 10 s
+    (fixed `DNSDefaultTimeoutMs`), TCP connect ≤ 5 s, a TLS handshake stall ≤ 5 s, the
+    response ≤ 5 s, the body ≤ 5 s; GitHub redirects once, so two hosts: **≤ 60 s in the
+    worst case** (a half-answering server), typically 2–4 s. Measured on the lamp for a
+    normal lookup, a router without internet, and an unreachable server.
+  - An install is unchanged from today: it blocks until the restart or the failure; each
+    stall ≤ 8 s (`ESPhttpUpdate` default); its total duration is measured once in the
+    full OTA check and written down.
+  - Making checks free of blocking stays finding C5, a separate feature.
+
+  The waiting install starts in `tick()`, after the `/off` reply has been sent.
 - **Facts**: Release image today 493,975 bytes of a 1,044,464-byte maximum (47.3 %); the
   NodeMCU uses `eagle.flash.4m1m.ld`, so OTA has about 2.5 MB of free sketch space
   (`ESP.getFreeSketchSpace()` = filesystem start − sketch end). SNTP and the new core logic

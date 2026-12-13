@@ -25,7 +25,9 @@ public:
 ```
 
 Adapter `Esp8266VersionSource`: `error` is `HTTPClient::errorToString(code)` for
-negative codes, else `"HTTP <code>"` for a non-200 answer.
+negative codes, else `"HTTP <code>"` for a non-200 answer. It sets
+`http.setTimeout(OtaConfig::HTTP_TIMEOUT_MS)` (5000) explicitly, so one lookup blocks for
+at most about 60 s in the worst case (research R11).
 
 ## New: `IWallClock` (research R4, R5)
 
@@ -45,6 +47,8 @@ Adapter `Esp8266WallClock`: `begin()` calls `configTime(0, 0, "pool.ntp.org",
 while it is 0. Never blocks.
 
 ## New: `ILightState` (research R6)
+
+In its own header `lib/Hal/ILightState.h`, next to `IHal.h`:
 
 ```cpp
 class ILightState
