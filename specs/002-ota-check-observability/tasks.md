@@ -85,7 +85,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - the `errorToString` text for a failed body read.
 
   Keep the serial messages. Check: `pio run -e nodemcuv2-release` succeeds. This adapter is unverified until the PR 1 on-device check.
-- [ ] T006 Bound and log the lookup in `lib/Esp8266Ota/Esp8266VersionSource.cpp` (plan Constraints "Blocking limit", research R11):
+- [X] T006 Bound and log the lookup in `lib/Esp8266Ota/Esp8266VersionSource.cpp` (plan Constraints "Blocking limit", research R11):
   - Add `OtaConfig::HTTP_TIMEOUT_MS = 5000` in `include/ota_config.h`, and call `http.setTimeout(OtaConfig::HTTP_TIMEOUT_MS)` before `GET()`.
   - Log `Fetching version.txt` at the start, and at the end `version.txt: ok after <n> ms` or `version.txt: failed (<reason>) after <n> ms`, measured with `millis()`. Quickstart steps 1 and 11 read these lines.
   - Check: `pio run -e nodemcuv2-release` succeeds.

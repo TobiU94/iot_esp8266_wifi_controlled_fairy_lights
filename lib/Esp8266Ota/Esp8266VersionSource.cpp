@@ -76,10 +76,31 @@ namespace
     };
 }
 
-Esp8266VersionSource::Esp8266VersionSource(const char *versionUrl)
-    : _versionUrl(versionUrl) {};
+Esp8266VersionSource::Esp8266VersionSource(const char *versionUrl, uint16_t timeoutMs)
+    : _versionUrl(versionUrl), _timeoutMs(timeoutMs) {};
 
 VersionFetch Esp8266VersionSource::fetchAvailableVersion()
+{
+    // The lookup blocks loop(); its duration is logged so the limit in
+    // research R11 can be checked on the lamp (quickstart step 11).
+    Serial.println("Fetching version.txt");
+    const uint32_t startMs = millis();
+
+    const VersionFetch fetch = fetchOnce();
+
+    const uint32_t durationMs = millis() - startMs;
+    if (fetch.ok)
+    {
+        Serial.printf("version.txt: ok after %u ms\n", durationMs);
+    }
+    else
+    {
+        Serial.printf("version.txt: failed (%s) after %u ms\n", fetch.error.c_str(), durationMs);
+    }
+    return fetch;
+}
+
+VersionFetch Esp8266VersionSource::fetchOnce()
 {
     VersionFetch fetch;
 
@@ -88,6 +109,7 @@ VersionFetch Esp8266VersionSource::fetchAvailableVersion()
 
     HTTPClient http;
     http.begin(client, _versionUrl);
+    http.setTimeout(_timeoutMs); // explicit, not the library default
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     http.setRedirectLimit(3);
 
