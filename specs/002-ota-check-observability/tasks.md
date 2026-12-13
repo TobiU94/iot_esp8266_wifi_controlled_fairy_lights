@@ -79,7 +79,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - Adapt `OtaUpdater::fetchAvailableVersion()` in `lib/OtaUpdater/OtaUpdater.cpp`.
 
   All existing tests pass unchanged in meaning. Commit as `refactor:`.
-- [ ] T005 Make `Esp8266VersionSource` in `lib/Esp8266Ota/Esp8266VersionSource.h` and `.cpp` return `VersionFetch`, with `error` set as follows:
+- [X] T005 Make `Esp8266VersionSource` in `lib/Esp8266Ota/Esp8266VersionSource.h` and `.cpp` return `VersionFetch`, with `error` set as follows:
   - `HTTPClient::errorToString(code)` for a negative code,
   - `"HTTP <code>"` for any other non-200 code,
   - the `errorToString` text for a failed body read.

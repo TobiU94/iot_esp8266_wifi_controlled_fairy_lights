@@ -95,6 +95,18 @@ VersionFetch Esp8266VersionSource::fetchAvailableVersion()
 
     if (httpCode != HTTP_CODE_OK)
     {
+        // Negative codes are the client's own errors (connection refused,
+        // read timeout ...); positive ones are the server's HTTP status.
+        if (httpCode < 0)
+        {
+            fetch.error = HTTPClient::errorToString(httpCode).c_str();
+        }
+        else
+        {
+            char status[sizeof("HTTP -2147483648")];
+            snprintf(status, sizeof(status), "HTTP %d", httpCode);
+            fetch.error = status;
+        }
         Serial.printf("Version request failed: HTTP %d\n", httpCode);
         http.end(); // ensure clean shutdown of HTTPClient, even if request failed
         return fetch;
@@ -109,7 +121,8 @@ VersionFetch Esp8266VersionSource::fetchAvailableVersion()
     // and the cut-off body is passed on for the core to reject.
     if (bytesRead < 0 && !body.isFull())
     {
-        Serial.printf("Version response read failed: %s\n", HTTPClient::errorToString(bytesRead).c_str());
+        fetch.error = HTTPClient::errorToString(bytesRead).c_str();
+        Serial.printf("Version response read failed: %s\n", fetch.error.c_str());
         return fetch;
     }
 
