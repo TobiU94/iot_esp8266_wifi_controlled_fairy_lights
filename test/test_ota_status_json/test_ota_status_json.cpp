@@ -1,3 +1,5 @@
+#include <cstdint>
+#include <cstring>
 #include <ostream>
 #include <string>
 
@@ -5,14 +7,18 @@
 
 #include "OtaStatusJson.h"
 #include "OtaUpdater.h"
+#include "ReleaseVersion.h"
 
 using ::testing::TestParamInfo;
 using ::testing::Values;
 using ::testing::WithParamInterface;
 
+// Body of GET /ota/status: specs/002-ota-check-observability/contracts/ota-status.md.
+
 namespace
 {
-    // A status as getUpdateStatus() returns it, with no install attempted.
+    // A status as getUpdateStatus() returns it, with no check and no install
+    // attempted since boot.
     OtaStatus makeStatus(const std::string &current, const std::string &available,
                          bool querySucceeded, bool availableValid, bool updateAvailable)
     {
@@ -23,6 +29,14 @@ namespace
         status.availableValid = availableValid;
         status.updateAvailable = updateAvailable;
         return status;
+    }
+
+    EventAge ago(uint64_t seconds)
+    {
+        EventAge age;
+        age.happened = true;
+        age.agoSeconds = seconds;
+        return age;
     }
 
     // Formats into a buffer of OtaStatusJson::BUFFER_SIZE, as the web server
@@ -37,31 +51,56 @@ namespace
         return std::string(buffer);
     }
 
-    // The v0.4.0 body, with the values that vary.
-    std::string v040Body(const std::string &available, const char *availableValid,
-                         const char *updateAvailable, const char *installResult,
-                         const std::string &installError)
+    // The "lastCheck" object; values as written into the JSON.
+    std::string checkObject(const std::string &result, const std::string &error,
+                            const std::string &failures, const std::string &agoSeconds)
+    {
+        return "  \"lastCheck\": {\n"
+               "    \"result\": \"" + result + "\",\n"
+               "    \"error\": " + error + ",\n"
+               "    \"consecutiveFailures\": " + failures + ",\n"
+               "    \"agoSeconds\": " + agoSeconds + ",\n"
+               "    \"at\": null\n"
+               "  },\n";
+    }
+
+    // The "lastInstall" object; values as written into the JSON.
+    std::string installObject(const std::string &result, const std::string &error,
+                              const std::string &agoSeconds)
+    {
+        return "  \"lastInstall\": {\n"
+               "    \"result\": \"" + result + "\",\n"
+               "    \"error\": " + error + ",\n"
+               "    \"agoSeconds\": " + agoSeconds + ",\n"
+               "    \"at\": null\n"
+               "  }\n";
+    }
+
+    const std::string NO_CHECK = checkObject("none", "null", "0", "null");
+    const std::string NO_INSTALL = installObject("none", "null", "null");
+
+    // The whole body. The first four fields are unchanged from v0.4.0.
+    std::string body(const std::string &available, const char *availableValid,
+                     const char *updateAvailable, const std::string &lastCheck,
+                     const std::string &lastInstall)
     {
         return "{\n"
                "  \"current\": \"0.4.0\",\n"
                "  \"available\": " + available + ",\n"
                "  \"availableValid\": " + availableValid + ",\n"
-               "  \"updateAvailable\": " + updateAvailable + ",\n"
-               "  \"lastInstall\": {\n"
-               "    \"result\": \"" + installResult + "\",\n"
-               "    \"error\": " + installError + "\n"
-               "  }\n"
+               "  \"updateAvailable\": " + updateAvailable + ",\n" +
+               lastCheck + lastInstall +
                "}";
     }
 }
 
-// ---- v0.4.0 body: the fields that existed before this feature --------------
+// ---- v0.4.0 fields: unchanged in meaning and value (FR-006) ----------------
 
 TEST(OtaStatusJsonTest, ValidNewerRelease)
 {
     const OtaStatus status = makeStatus("0.4.0", "0.5.0", true, true, true);
 
-    EXPECT_EQ(format(status), v040Body("\"0.5.0\"", "true", "true", "none", "null"));
+    EXPECT_EQ(format(status), body("\"0.5.0\"", "true", "true", NO_CHECK, NO_INSTALL));
 }
 
 TEST(OtaStatusJsonTest, InvalidVersionTxtIsReportedAsNull)
@@ -69,69 +108,151 @@ TEST(OtaStatusJsonTest, InvalidVersionTxtIsReportedAsNull)
     // The raw text of an invalid version.txt is never echoed into the JSON.
     const OtaStatus status = makeStatus("0.4.0", "not a version", true, false, false);
 
-    EXPECT_EQ(format(status), v040Body("null", "false", "false", "none", "null"));
+    EXPECT_EQ(format(status), body("null", "false", "false", NO_CHECK, NO_INSTALL));
 }
 
 TEST(OtaStatusJsonTest, FailedLookupIsReportedAsNull)
 {
     const OtaStatus status = makeStatus("0.4.0", "", false, false, false);
 
-    EXPECT_EQ(format(status), v040Body("null", "false", "false", "none", "null"));
+    EXPECT_EQ(format(status), body("null", "false", "false", NO_CHECK, NO_INSTALL));
 }
 
-TEST(OtaStatusJsonTest, FailedInstallCarriesItsError)
+TEST(OtaStatusJsonTest, FailedInstallCarriesItsErrorAndAge)
 {
     OtaStatus status = makeStatus("0.4.0", "0.4.0", true, true, false);
     status.lastInstall.result = LastInstallResult::Failed;
     status.lastInstall.error = "File Not Found (404)";
+    status.lastInstall.age = ago(42);
 
     EXPECT_EQ(format(status),
-              v040Body("\"0.4.0\"", "true", "false", "failed", "\"File Not Found (404)\""));
+              body("\"0.4.0\"", "true", "false", NO_CHECK,
+                   installObject("failed", "\"File Not Found (404)\"", "42")));
 }
 
 namespace ota_status_json_cases
 {
-    struct ResultNameCase
+    struct InstallNameCase
     {
         LastInstallResult result;
         const char *expectedName;
         const char *name;
     };
 
-    void PrintTo(const ResultNameCase &c, std::ostream *os)
+    void PrintTo(const InstallNameCase &c, std::ostream *os)
+    {
+        *os << "{expectedName=\"" << c.expectedName << "\"}";
+    }
+
+    struct CheckNameCase
+    {
+        CheckResult result;
+        const char *expectedName;
+        const char *name;
+    };
+
+    void PrintTo(const CheckNameCase &c, std::ostream *os)
     {
         *os << "{expectedName=\"" << c.expectedName << "\"}";
     }
 }
 
-using ota_status_json_cases::ResultNameCase;
+using ota_status_json_cases::CheckNameCase;
+using ota_status_json_cases::InstallNameCase;
 
-class InstallResultNameTest : public ::testing::Test, public WithParamInterface<ResultNameCase>
+class InstallResultNameTest : public ::testing::Test, public WithParamInterface<InstallNameCase>
 {
 };
 
 TEST_P(InstallResultNameTest, IsWrittenByNameWithNullErrorUnlessFailed)
 {
-    const ResultNameCase &c = GetParam();
+    const InstallNameCase &c = GetParam();
     OtaStatus status = makeStatus("0.4.0", "0.4.0", true, true, false);
     status.lastInstall.result = c.result;
+    status.lastInstall.age = ago(7);
 
-    EXPECT_EQ(format(status), v040Body("\"0.4.0\"", "true", "false", c.expectedName, "null"));
+    EXPECT_EQ(format(status),
+              body("\"0.4.0\"", "true", "false", NO_CHECK, installObject(c.expectedName, "null", "7")));
 }
 
 INSTANTIATE_TEST_SUITE_P(
     AllButFailed, InstallResultNameTest,
-    Values(ResultNameCase{LastInstallResult::None, "none", "None"},
-           ResultNameCase{LastInstallResult::NoUpdate, "noUpdate", "NoUpdate"},
-           ResultNameCase{LastInstallResult::Succeeded, "succeeded", "Succeeded"}),
-    [](const TestParamInfo<ResultNameCase> &info)
+    Values(InstallNameCase{LastInstallResult::NoUpdate, "noUpdate", "NoUpdate"},
+           InstallNameCase{LastInstallResult::Succeeded, "succeeded", "Succeeded"}),
+    [](const TestParamInfo<InstallNameCase> &info)
     { return std::string(info.param.name); });
+
+// ---- lastCheck (FR-004, FR-007) --------------------------------------------
+
+class CheckResultNameTest : public ::testing::Test, public WithParamInterface<CheckNameCase>
+{
+};
+
+TEST_P(CheckResultNameTest, IsWrittenByNameWithNullErrorUnlessFetchFailed)
+{
+    const CheckNameCase &c = GetParam();
+    OtaStatus status = makeStatus("0.4.0", "0.4.0", true, true, false);
+    status.lastCheck.result = c.result;
+    status.lastCheck.age = ago(95);
+
+    EXPECT_EQ(format(status),
+              body("\"0.4.0\"", "true", "false", checkObject(c.expectedName, "null", "0", "95"), NO_INSTALL));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    AllButFetchFailed, CheckResultNameTest,
+    Values(CheckNameCase{CheckResult::InvalidVersion, "invalidVersion", "InvalidVersion"},
+           CheckNameCase{CheckResult::UpToDate, "upToDate", "UpToDate"},
+           CheckNameCase{CheckResult::UpdateFound, "updateFound", "UpdateFound"}),
+    [](const TestParamInfo<CheckNameCase> &info)
+    { return std::string(info.param.name); });
+
+TEST(OtaStatusJsonTest, FailedFetchCarriesItsReasonAndFailureCount)
+{
+    OtaStatus status = makeStatus("0.4.0", "", false, false, false);
+    status.lastCheck.result = CheckResult::FetchFailed;
+    status.lastCheck.error = "connection refused";
+    status.lastCheck.consecutiveFailures = 3;
+    status.lastCheck.age = ago(0);
+
+    EXPECT_EQ(format(status),
+              body("null", "false", "false",
+                   checkObject("fetchFailed", "\"connection refused\"", "3", "0"), NO_INSTALL));
+}
+
+// ---- Size: every reply fits the buffer the web server provides --------------
+
+TEST(OtaStatusJsonTest, LargestReplyFits)
+{
+    // Every field at its longest: the running version at the limit the
+    // buffer guarantees, a 32-character release version, 64-character error
+    // texts (as OtaUpdater limits them) and the largest integers.
+    OtaStatus status = makeStatus(std::string(OtaStatusJson::MAX_CURRENT_LENGTH, '9'),
+                                  std::string(ReleaseVersion::MAX_LENGTH, '1'), true, true, false);
+    status.lastCheck.result = CheckResult::InvalidVersion; // longest check result name
+    status.lastCheck.error = std::string(MAX_REPORTED_ERROR_LENGTH, 'e');
+    status.lastCheck.consecutiveFailures = UINT32_MAX;
+    status.lastCheck.age = ago(UINT64_MAX);
+    status.lastInstall.result = LastInstallResult::Failed;
+    status.lastInstall.error = std::string(MAX_REPORTED_ERROR_LENGTH, 'e');
+    status.lastInstall.age = ago(UINT64_MAX);
+    // FetchFailed carries the error, so check that case too.
+    OtaStatus failedFetch = status;
+    failedFetch.lastCheck.result = CheckResult::FetchFailed;
+
+    char buffer[OtaStatusJson::BUFFER_SIZE];
+    ASSERT_TRUE(formatOtaStatusJson(status, buffer, sizeof(buffer)));
+    EXPECT_NE(nullptr, strstr(buffer, "\"agoSeconds\": 18446744073709551615"));
+    EXPECT_NE(nullptr, strstr(buffer, "\"consecutiveFailures\": 4294967295"));
+    ASSERT_TRUE(formatOtaStatusJson(failedFetch, buffer, sizeof(buffer)));
+}
 
 TEST(OtaStatusJsonTest, RunningVersionFarTooLongDoesNotFit)
 {
     // The running version comes from the build and has no enforced limit; a
-    // version that doesn't fit gives an error instead of a cut-off reply.
-    const OtaStatus status = makeStatus(std::string(300, '9'), "0.5.0", true, true, true);
+    // version that doesn't fit (here: as long as the whole buffer) gives an
+    // error instead of a cut-off reply.
+    const OtaStatus status = makeStatus(std::string(OtaStatusJson::BUFFER_SIZE, '9'), "0.5.0", true, true, true);
 
     char buffer[OtaStatusJson::BUFFER_SIZE];
     EXPECT_FALSE(formatOtaStatusJson(status, buffer, sizeof(buffer)));

@@ -36,7 +36,9 @@ void LightWebServer::begin()
             //    is pinned by native tests. Its buffer is sized at compile time
             //    for every reply the format can produce; a running version
             //    too long for it gives the 500 below instead of a cut-off reply.
-            char jsonBuffer[OtaStatusJson::BUFFER_SIZE];
+            //    static: about 600 bytes would be a large share of the 4 KB
+            //    stack, and the server handles one request at a time.
+            static char jsonBuffer[OtaStatusJson::BUFFER_SIZE];
 
             if (!formatOtaStatusJson(status, jsonBuffer, sizeof(jsonBuffer)))
             {
