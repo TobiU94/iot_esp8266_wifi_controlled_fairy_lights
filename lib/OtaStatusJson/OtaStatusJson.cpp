@@ -74,6 +74,21 @@ namespace
         }
     }
 
+    // The event's UTC time as a quoted ISO 8601 string, or null.
+    void writeAt(const EventAge &age, char (&out)[OtaStatusJson::MAX_QUOTED_AT_LENGTH + 1])
+    {
+        if (age.atKnown)
+        {
+            char iso[UtcTime::ISO_BUFFER_SIZE];
+            UtcTime::formatIso(age.atEpochSeconds, iso);
+            snprintf(out, sizeof(out), "\"%s\"", iso);
+        }
+        else
+        {
+            snprintf(out, sizeof(out), "null");
+        }
+    }
+
     // A quoted error text, or null. OtaUpdater limits error texts to
     // MAX_REPORTED_ERROR_LENGTH printable ASCII characters without '"' and
     // '\', so they need no JSON escaping.
@@ -109,11 +124,15 @@ bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size
     writeUnsigned(status.lastCheck.consecutiveFailures, checkFailuresJson);
     char checkAgeJson[MAX_UINT64_DIGITS + 1];
     writeAge(status.lastCheck.age, checkAgeJson);
+    char checkAtJson[MAX_QUOTED_AT_LENGTH + 1];
+    writeAt(status.lastCheck.age, checkAtJson);
 
     char installErrorJson[MAX_QUOTED_ERROR_LENGTH + 1];
     writeError(status.lastInstall.result == LastInstallResult::Failed, status.lastInstall.error, installErrorJson);
     char installAgeJson[MAX_UINT64_DIGITS + 1];
     writeAge(status.lastInstall.age, installAgeJson);
+    char installAtJson[MAX_QUOTED_AT_LENGTH + 1];
+    writeAt(status.lastInstall.age, installAtJson);
 
     char nextCheckJson[MAX_UINT64_DIGITS + 1];
     writeUnsigned(status.nextCheckInSeconds, nextCheckJson);
@@ -135,9 +154,11 @@ bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size
                                 checkErrorJson,
                                 checkFailuresJson,
                                 checkAgeJson,
+                                checkAtJson,
                                 lastInstallResultName(status.lastInstall.result),
                                 installErrorJson,
                                 installAgeJson,
+                                installAtJson,
                                 nextCheckJson,
                                 waitingJson);
 

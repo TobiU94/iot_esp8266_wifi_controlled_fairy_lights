@@ -335,7 +335,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - update the fixtures in `test/test_ota_updater/test_ota_updater.cpp`.
 
   T058 passes.
-- [ ] T060 [US1] Test, then implement, the `at` strings, or `null`, for `lastCheck` and `lastInstall` in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`.
+- [X] T060 [US1] Test, then implement, the `at` strings, or `null`, for `lastCheck` and `lastInstall` in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`.
 - [X] T061 [US1] Create the adapter `Esp8266WallClock` in the new `lib/Esp8266Ota/Esp8266WallClock.h` and `.cpp`:
   - `begin()` calls `configTime(0, 0, "pool.ntp.org", "time.google.com")`;
   - `utcNow()` reads `time(nullptr)` and returns `false` while it is 0;
