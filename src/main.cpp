@@ -22,17 +22,19 @@ Esp8266VersionSource versionSource(OtaConfig::VERSION_URL, OtaConfig::HTTP_TIMEO
 Esp8266FirmwareInstaller firmwareInstaller;
 Esp8266Clock systemClock; //  cannot use "clock"; Arduino.h has it's implementation, otherwise we encounter some name conflict
 
-// instantiate the over-the-air (OTA) firmware update service
+Esp8266Hal hal;
+RelayController relay(hal, D1);
+
+// instantiate the over-the-air (OTA) firmware update service; it asks the
+// relay whether the lights are on before an automatic install
 OtaUpdater otaUpdater(buildInfo,
                       OtaConfig::FIRMWARE_URL,
                       versionSource,
                       firmwareInstaller,
                       systemClock,
+                      relay,
                       OtaConfig::CHECK_INTERVAL_MS,
                       OtaConfig::RETRY_BASE_MS);
-
-Esp8266Hal hal;
-RelayController relay(hal, D1);
 
 LightWebServer webServer(relay, otaUpdater, buildInfo);
 

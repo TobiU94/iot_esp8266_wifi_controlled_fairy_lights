@@ -25,3 +25,8 @@ bool RelayController::isOn() const
 {
     return _isOn;
 }
+
+bool RelayController::lightsOn() const
+{
+    return _isOn;
+}

@@ -18,6 +18,8 @@ namespace OtaStatusJson
     // reported even if version.txt is unreachable right now. "at" stays null
     // until the lamp knows the real time. "nextCheckInSeconds" is 0 when the
     // next automatic check is due now, or before the first one.
+    // "waitingUpdate" is {"version": "..."} while an update waits for the
+    // lights to be switched off, else null.
     constexpr char FORMAT[] =
         "{\n"
         "  \"current\": \"%s\",\n"
@@ -37,7 +39,8 @@ namespace OtaStatusJson
         "    \"agoSeconds\": %s,\n"
         "    \"at\": null\n"
         "  },\n"
-        "  \"nextCheckInSeconds\": %s\n"
+        "  \"nextCheckInSeconds\": %s,\n"
+        "  \"waitingUpdate\": %s\n"
         "}";
 
     // The running version comes from the build and has no enforced limit: a
@@ -53,6 +56,7 @@ namespace OtaStatusJson
     constexpr std::size_t MAX_INSTALL_RESULT_LENGTH = sizeof("succeeded") - 1;
     constexpr std::size_t MAX_UINT32_DIGITS = 10; // 4294967295
     constexpr std::size_t MAX_UINT64_DIGITS = 20; // 18446744073709551615, longer than "null"
+    constexpr std::size_t MAX_WAITING_UPDATE_LENGTH = sizeof("{\"version\": \"\"}") - 1 + ReleaseVersion::MAX_LENGTH;
 
     // Size of a buffer that holds every reply the format can produce: the
     // format (sizeof counts its '\0'; its "%s" specifiers leave some slack)
@@ -63,7 +67,8 @@ namespace OtaStatusJson
                                         + (MAX_UINT32_DIGITS + 1) + (MAX_UINT64_DIGITS + 1)
                                         + MAX_INSTALL_RESULT_LENGTH + (MAX_QUOTED_ERROR_LENGTH + 1)
                                         + (MAX_UINT64_DIGITS + 1)
-                                        + (MAX_UINT32_DIGITS + 1);
+                                        + (MAX_UINT32_DIGITS + 1)
+                                        + (MAX_WAITING_UPDATE_LENGTH + 1);
 }
 
 // Writes the JSON body into `buffer` and returns true. Returns false if it

@@ -118,6 +118,14 @@ bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size
     char nextCheckJson[MAX_UINT64_DIGITS + 1];
     writeUnsigned(status.nextCheckInSeconds, nextCheckJson);
 
+    // The waiting version is a valid release version (digits and dots, at
+    // most ReleaseVersion::MAX_LENGTH), so it needs no JSON escaping.
+    char waitingJson[MAX_WAITING_UPDATE_LENGTH + 1] = "null";
+    if (status.waitingUpdate.waiting)
+    {
+        snprintf(waitingJson, sizeof(waitingJson), "{\"version\": \"%s\"}", status.waitingUpdate.version.c_str());
+    }
+
     const int length = snprintf(buffer, size, FORMAT,
                                 status.currentVersion.c_str(),
                                 availableJson,
@@ -130,7 +138,8 @@ bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size
                                 lastInstallResultName(status.lastInstall.result),
                                 installErrorJson,
                                 installAgeJson,
-                                nextCheckJson);
+                                nextCheckJson,
+                                waitingJson);
 
     return length >= 0 && static_cast<std::size_t>(length) < size;
 }

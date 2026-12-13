@@ -5,6 +5,7 @@
 
 #include <gmock/gmock.h>
 
+#include "ILightState.h"
 #include "OtaDependencies.h"
 
 // Test doubles for the OTA contracts
@@ -40,6 +41,18 @@ public:
     uint32_t millis() const override
     {
         return currentMs;
+    }
+};
+
+// The lights as the updater sees them; a test sets `on` directly.
+class FakeLightState : public ILightState
+{
+public:
+    bool on = false;
+
+    bool lightsOn() const override
+    {
+        return on;
     }
 };
 

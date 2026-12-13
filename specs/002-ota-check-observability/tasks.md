@@ -255,51 +255,51 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 2. Switch the lights off with `/off`. Expected: the install starts within 10 s.
 3. Repeat, leaving the lights on. Expected: the next automatic check installs anyway.
 
-- [ ] T039 [US4] After PR 2 is merged, create `feature/002-lights-aware-install` from the current `develop`.
-- [ ] T040 [P] [US4] Add `ILightState` in the new header `lib/Hal/ILightState.h` per [contracts/core-boundaries.md](contracts/core-boundaries.md#new-ilightstate-research-r6) (research R6). Add `FakeLightState` (a public `bool on = false`, like `FakeClock`) to `test/mocks/MockOtaDependencies.h`.
-- [ ] T041 [P] [US4] Tests in `test/test_relay_controller/test_relay_controller.cpp` that `RelayController` used as an `ILightState &` reports `lightsOn()`: `false` after `begin()`, `true` after `turnOn()`, `false` after `turnOff()`.
-- [ ] T042 [US4] Make `RelayController` implement `ILightState` (include `ILightState.h`) in `lib/RelayController/RelayController.h` and `.cpp`: `lightsOn()` returns the commanded state, the same as `isOn()` (Principle II). T041 passes.
-- [ ] T043 [US4] Add an `ILightState &` constructor parameter to `OtaUpdater` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (include `ILightState.h`), stored but not used yet. Check that both `pio test -e native` and the release build resolve the header from `lib/Hal/`.
+- [X] T039 [US4] After PR 2 is merged, create `feature/002-lights-aware-install` from the current `develop`.
+- [X] T040 [P] [US4] Add `ILightState` in the new header `lib/Hal/ILightState.h` per [contracts/core-boundaries.md](contracts/core-boundaries.md#new-ilightstate-research-r6) (research R6). Add `FakeLightState` (a public `bool on = false`, like `FakeClock`) to `test/mocks/MockOtaDependencies.h`.
+- [X] T041 [P] [US4] Tests in `test/test_relay_controller/test_relay_controller.cpp` that `RelayController` used as an `ILightState &` reports `lightsOn()`: `false` after `begin()`, `true` after `turnOn()`, `false` after `turnOff()`.
+- [X] T042 [US4] Make `RelayController` implement `ILightState` (include `ILightState.h`) in `lib/RelayController/RelayController.h` and `.cpp`: `lightsOn()` returns the commanded state, the same as `isOn()` (Principle II). T041 passes.
+- [X] T043 [US4] Add an `ILightState &` constructor parameter to `OtaUpdater` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (include `ILightState.h`), stored but not used yet. Check that both `pio test -e native` and the release build resolve the header from `lib/Hal/`.
   - Test fixtures in `test/test_ota_updater/test_ota_updater.cpp` pass a `FakeLightState` that is off, so existing behavior is unchanged.
   - In `src/main.cpp`, construct `relay` before `otaUpdater` and inject it.
-- [ ] T044 [US4] Tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` WaitingUpdate.waiting, WaitingUpdate.version; FR-021, FR-025):
+- [X] T044 [US4] Tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` WaitingUpdate.waiting, WaitingUpdate.version; FR-021, FR-025):
   - with the lights off, an automatic `UpdateFound` installs at once;
   - with the lights on, it doesn't install and records the waiting version;
   - the check is still reported as `UpdateFound`.
-- [ ] T045 [US4] Tests that while an update waits (FR-022):
+- [X] T045 [US4] Tests that while an update waits (FR-022):
   - a `tick()` with the lights still on does nothing (no fetch, no install);
   - the first `tick()` after the lights go off installs without fetching again, clears the waiting update and records the install;
   - the schedule is unchanged by that install.
 
   File: `test/test_ota_updater/test_ota_updater.cpp`.
-- [ ] T046 [US4] Tests for the next automatic check while an update waits (FR-023, `data-model.md` WaitingUpdate.waiting):
+- [X] T046 [US4] Tests for the next automatic check while an update waits (FR-023, `data-model.md` WaitingUpdate.waiting):
   - `UpdateFound` with the lights on installs anyway;
   - `UpToDate` or `InvalidVersion` clears the waiting update without installing;
   - `FetchFailed` keeps it;
   - after a postponing check, the next wait is the interval.
 
   File: `test/test_ota_updater/test_ota_updater.cpp`.
-- [ ] T047 [US4] Tests for manual checks while an update waits (FR-025, FR-015, `data-model.md` WaitingUpdate.waiting):
+- [X] T047 [US4] Tests for manual checks while an update waits (FR-025, FR-015, `data-model.md` WaitingUpdate.waiting):
   - a manual check that finds an update installs at once with the lights on, and clears the waiting update;
   - a manual check that finds `UpToDate` or `InvalidVersion` clears the waiting update without installing;
   - neither moves the automatic schedule.
 
   File: `test/test_ota_updater/test_ota_updater.cpp`.
-- [ ] T048 [US4] Implement the waiting update in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` per the `data-model.md` state transitions. Fields: `data-model.md` WaitingUpdate.waiting, WaitingUpdate.version.
+- [X] T048 [US4] Implement the waiting update in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` per the `data-model.md` state transitions. Fields: `data-model.md` WaitingUpdate.waiting, WaitingUpdate.version.
   - The decision to postpone applies only to automatic checks.
   - `tick()` installs a waiting update once `lightsOn()` is false.
   - Add `OtaStatus::waitingUpdate` (waiting flag and version).
   - `tick()` stays free of heap allocation while an update waits and the lights are on.
 
   T044–T047 pass.
-- [ ] T049 [US4] Test, then implement, `waitingUpdate` (`{"version": "…"}` or `null`) in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`.
-- [ ] T050 [P] [US4] Update `README.md`:
+- [X] T049 [US4] Test, then implement, `waitingUpdate` (`{"version": "…"}` or `null`) in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`.
+- [X] T050 [P] [US4] Update `README.md`:
   - installs postponed while the lights are on, and the fallback at the next check;
   - `waitingUpdate`;
   - as a known limitation: `/off` can now start a waiting install, and the lights are off after any update restart.
-- [ ] T051 [US4] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change.
-- [ ] T052 [US4] On-device check, [quickstart.md](quickstart.md) §2 steps 6–9, with short timings and the missing-firmware URL. Then the full OTA path, §3, with the real URL. Restore `include/ota_config.h`.
-- [ ] T053 [US4] Push `feature/002-lights-aware-install` with an explicit refspec and open PR 3 into `develop` with the evidence.
+- [X] T051 [US4] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change.
+- [X] T052 [US4] On-device check, [quickstart.md](quickstart.md) §2 steps 6–9, with short timings and the missing-firmware URL. Then the full OTA path, §3, with the real URL. Restore `include/ota_config.h`.
+- [X] T053 [US4] Push `feature/002-lights-aware-install` with an explicit refspec and open PR 3 into `develop` with the evidence.
 
 **Checkpoint**: automatic updates no longer switch off lights that are in use.
 
