@@ -292,7 +292,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - `tick()` stays free of heap allocation while an update waits and the lights are on.
 
   T044–T047 pass.
-- [ ] T049 [US4] Test, then implement, `waitingUpdate` (`{"version": "…"}` or `null`) in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`.
+- [X] T049 [US4] Test, then implement, `waitingUpdate` (`{"version": "…"}` or `null`) in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`.
 - [ ] T050 [P] [US4] Update `README.md`:
   - installs postponed while the lights are on, and the fallback at the next check;
   - `waitingUpdate`;
