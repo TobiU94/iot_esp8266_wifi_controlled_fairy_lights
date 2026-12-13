@@ -84,13 +84,16 @@ void OtaUpdater::tick()
 {
     refreshUptime();
 
-    uint32_t now = _clock.millis();
-    if (now - _lastCheckMs > _checkIntervalMs)
+    const uint32_t now = _clock.millis();
+    if (_firstCheckDone && static_cast<uint32_t>(now - _lastAutoCheckMs) < _waitMs)
     {
-        _lastCheckMs = now;
-
-        checkForUpdate();
+        return; // not due: no allocation on this path (Principle VIII)
     }
+
+    _firstCheckDone = true;
+    _lastAutoCheckMs = now;
+    checkForUpdate();
+    _waitMs = _checkIntervalMs;
 }
 
 void OtaUpdater::checkForUpdateNow()

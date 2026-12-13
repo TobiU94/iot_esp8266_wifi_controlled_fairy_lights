@@ -179,15 +179,15 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 - [X] T023 [US2] After PR 1 is merged, create `feature/002-ota-check-schedule` from the current `develop` (CLAUDE.md branching rules).
 - [X] T024 [US2] Rename `checkForUpdateIfDue()` to `tick()` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`, `src/main.cpp` and `test/test_ota_updater/test_ota_updater.cpp`. Make `checkForUpdate()` private, and let the tests that called it use `checkForUpdateNow()`, which does the same today. No behavior change. Commit as `refactor:`.
-- [ ] T025 [US2] Tests in `test/test_ota_updater/test_ota_updater.cpp` for the first check (`data-model.md` Schedule.firstCheckDone):
+- [X] T025 [US2] Tests in `test/test_ota_updater/test_ota_updater.cpp` for the first check (`data-model.md` Schedule.firstCheckDone):
   - the first `tick()` after construction checks at once, with the clock at 0, at an arbitrary value, or just before a wrap;
   - a second `tick()` right after it doesn't check;
   - a manual check before the first `tick()` doesn't prevent the immediate first automatic check.
-- [ ] T026 [US2] Tests for the regular interval after a check that reached the server (`data-model.md` Schedule.lastAutoCheckMs, Schedule.waitMs; FR-012, FR-014). File: `test/test_ota_updater/test_ota_updater.cpp`.
+- [X] T026 [US2] Tests for the regular interval after a check that reached the server (`data-model.md` Schedule.lastAutoCheckMs, Schedule.waitMs; FR-012, FR-014). File: `test/test_ota_updater/test_ota_updater.cpp`.
   - Outcomes covered: `UpToDate`, `InvalidVersion`, `UpdateFound` with a failed install.
   - The next automatic check is due when the elapsed time is ≥ the interval since the last automatic check started; that check is the reference.
   - Update the existing `PeriodicCheckDueTest` and `ElapsedSinceLastCheckTest` boundaries from `>` to `>=` (data-model due rule), and keep the rollover and "manual check doesn't move the timer" tests.
-- [ ] T027 [US2] Implement the schedule in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`:
+- [X] T027 [US2] Implement the schedule in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`:
   - replace `_lastCheckMs` with `_firstCheckDone`, `_lastAutoCheckMs` and `_waitMs`;
   - due rule `!firstCheckDone || now − lastAutoCheckMs >= waitMs`, in wrap-safe `uint32_t`;
   - `waitMs` is set to the interval when an automatic check completes.

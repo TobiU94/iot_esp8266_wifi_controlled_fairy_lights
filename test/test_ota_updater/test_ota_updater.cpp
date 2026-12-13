@@ -123,18 +123,31 @@ namespace ota_cases
             << ", expectedAvailable=\"" << c.expectedAvailable << "\"}";
     }
 
-    // ---- Periodic check: is it due, counted from start (last check at 0)? --
+    // ---- First automatic check: at once, whatever the clock reads ----------
 
-    struct DueCase
+    struct FirstCheckCase
     {
-        uint32_t nowMs;
-        bool due;
+        uint32_t nowMs; // clock at the first tick()
         const char *name;
     };
 
-    void PrintTo(const DueCase &c, std::ostream *os)
+    void PrintTo(const FirstCheckCase &c, std::ostream *os)
     {
-        *os << "{nowMs=" << c.nowMs << ", due=" << c.due << "}";
+        *os << "{nowMs=" << c.nowMs << "}";
+    }
+
+    // ---- Regular interval after a check that reached the server ------------
+
+    struct IntervalCase
+    {
+        const char *available; // version the source reports
+        bool installs;         // true: an update, whose install fails
+        const char *name;
+    };
+
+    void PrintTo(const IntervalCase &c, std::ostream *os)
+    {
+        *os << "{available=\"" << c.available << "\", installs=" << c.installs << "}";
     }
 
     // ---- Periodic check: is it due, counted from an earlier check? ---------
@@ -190,10 +203,11 @@ namespace ota_cases
 }
 
 using ota_cases::DecisionCase;
-using ota_cases::DueCase;
 using ota_cases::ElapsedCase;
 using ota_cases::ErrorTextCase;
+using ota_cases::FirstCheckCase;
 using ota_cases::InstallOutcomeCase;
+using ota_cases::IntervalCase;
 using ota_cases::RunningCase;
 using ota_cases::StatusCase;
 
@@ -241,7 +255,11 @@ namespace
     {
     };
 
-    class PeriodicCheckDueTest : public OtaUpdaterTest, public WithParamInterface<DueCase>
+    class FirstCheckTest : public OtaUpdaterTest, public WithParamInterface<FirstCheckCase>
+    {
+    };
+
+    class IntervalAfterCheckTest : public OtaUpdaterTest, public WithParamInterface<IntervalCase>
     {
     };
 
@@ -430,50 +448,94 @@ INSTANTIATE_TEST_SUITE_P(
         StatusCase{true, "1.2.4-dev.1", true, false, false, "1.2.4-dev.1", "prerelease_version"}),
     RowName<StatusCase>);
 
-// O7-O9: the periodic check is due only once *more than* the interval has
-// elapsed (strict '>'). When it runs, the versions match, so it fetches but
-// does not install.
-TEST_P(PeriodicCheckDueTest, RunsOnlyAfterInterval)
+// O7-O9 (feature 002, US2): the first tick() after a start checks at once,
+// whatever the internal clock reads; a tick() right after it doesn't check
+// again. The versions match, so nothing is installed.
+TEST_P(FirstCheckTest, RunsAtOnceAndOnlyOnce)
 {
-    const DueCase &c = GetParam();
+    const FirstCheckCase &c = GetParam();
     clock.currentMs = c.nowMs;
-
-    if (c.due)
-    {
-        EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
-    }
-    else
-    {
-        // No action attached: Times(0) plus an action would print a
-        // "Too many actions" warning (research.md R5).
-        EXPECT_CALL(versionSource, fetchAvailableVersion()).Times(0);
-    }
     EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
+    updater.tick();
+    Mock::VerifyAndClearExpectations(&versionSource);
+
+    // With no expectation set, the StrictMock fails on any fetch.
+    updater.tick();
+    clock.currentMs = c.nowMs + 1u;
     updater.tick();
 }
 
 INSTANTIATE_TEST_SUITE_P(
-    Interval,
-    PeriodicCheckDueTest,
+    Start,
+    FirstCheckTest,
     Values(
-        DueCase{0, false, "at_0ms_not_due"},
-        DueCase{1, false, "at_1ms_not_due"},
-        DueCase{99, false, "at_99ms_not_due"},   // O7
-        DueCase{100, false, "at_100ms_not_due"}, // O8: exactly the interval
-        DueCase{101, true, "at_101ms_due"},      // O9
-        DueCase{UINT32_MAX, true, "at_uint32_max_due"}),
-    RowName<DueCase>);
+        FirstCheckCase{0, "clock_at_0"},
+        FirstCheckCase{123456, "clock_at_123456"},
+        FirstCheckCase{UINT32_MAX - 1u, "clock_just_before_wrap"}),
+    RowName<FirstCheckCase>);
 
-// New in PR 2 (boundaries of O11 and O13): the elapsed time since the last
-// periodic check decides, computed with unsigned wrap-around, so a check
-// shortly before the uint32_t timer wraps is followed by the next one exactly
-// one interval later, not earlier and not never.
+// US2: a manual check before the first tick() is not an automatic check, so
+// the first tick() still checks at once.
+TEST_F(OtaUpdaterTest, ManualCheckDoesNotDelayTheFirstAutomaticCheck)
+{
+    EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
+    EXPECT_CALL(versionSource, fetchAvailableVersion())
+        .WillOnce(ReturnsVersion("1.2.3"))  // manual
+        .WillOnce(ReturnsVersion("1.2.3")); // first automatic
+
+    clock.currentMs = 10;
+    updater.checkForUpdateNow();
+    clock.currentMs = 11;
+    updater.tick();
+}
+
+// FR-012, FR-014: after an automatic check that reached the server, the next
+// one is due once the regular interval has elapsed since it started (>=),
+// whether version.txt was current, invalid, or an update whose install failed.
+TEST_P(IntervalAfterCheckTest, NextCheckAfterTheInterval)
+{
+    const IntervalCase &c = GetParam();
+
+    clock.currentMs = 1000;
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion(c.available));
+    if (c.installs)
+    {
+        EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+            .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "File Not Found (404)"));
+    }
+    updater.tick();
+    Mock::VerifyAndClearExpectations(&versionSource);
+    Mock::VerifyAndClearExpectations(&firmwareInstaller);
+
+    clock.currentMs = 1000 + CHECK_INTERVAL_MS - 1; // not due
+    updater.tick();
+    Mock::VerifyAndClearExpectations(&versionSource);
+
+    clock.currentMs = 1000 + CHECK_INTERVAL_MS; // due
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
+    updater.tick();
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Outcomes,
+    IntervalAfterCheckTest,
+    Values(
+        IntervalCase{"1.2.3", false, "up_to_date"},
+        IntervalCase{"garbage", false, "invalid_version"},
+        IntervalCase{"1.2.4", true, "update_found_install_failed"}),
+    RowName<IntervalCase>);
+
+// Boundaries of O11 and O13: the elapsed time since the last automatic check
+// decides (due at >= the interval), computed with unsigned wrap-around, so a
+// check shortly before the uint32_t timer wraps is followed by the next one
+// exactly one interval later, not earlier and not never.
 TEST_P(ElapsedSinceLastCheckTest, RunsOnlyAfterIntervalSinceLastCheck)
 {
     const ElapsedCase &c = GetParam();
 
-    // Establish the last periodic check (due: more than 100 ms after 0).
+    // Establish the last automatic check (the first tick() checks at once).
     clock.currentMs = c.lastCheckMs;
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     updater.tick();
@@ -497,12 +559,12 @@ INSTANTIATE_TEST_SUITE_P(
     Interval,
     ElapsedSinceLastCheckTest,
     Values(
-        ElapsedCase{101, 201, false, "last_101_now_201_not_due"},
-        ElapsedCase{101, 202, true, "last_101_now_202_due"},
+        ElapsedCase{101, 200, false, "last_101_now_200_not_due"},
+        ElapsedCase{101, 201, true, "last_101_now_201_due"},
         // Last check 10 ms before the wrap; elapsed = (now - last) mod 2^32.
         ElapsedCase{UINT32_MAX - 10u, UINT32_MAX - 5u, false, "rollover_elapsed_5_not_due"},
-        ElapsedCase{UINT32_MAX - 10u, 89, false, "rollover_elapsed_100_not_due"},
-        ElapsedCase{UINT32_MAX - 10u, 90, true, "rollover_elapsed_101_due"}),
+        ElapsedCase{UINT32_MAX - 10u, 88, false, "rollover_elapsed_99_not_due"},
+        ElapsedCase{UINT32_MAX - 10u, 89, true, "rollover_elapsed_100_due"}),
     RowName<ElapsedCase>);
 
 // O10
@@ -521,15 +583,15 @@ TEST_F(OtaUpdaterTest, PeriodicCheckPreservesRolloverSafeElapsedTime)
 {
     const uint32_t timeNearRollover = UINT32_MAX - 10u;
 
-    // The first check happens shortly before the uint32_t timer wraps around.
-    // now - _lastCheckMs (still 0) is far beyond the interval: fetch.
+    // The first check happens shortly before the uint32_t timer wraps around
+    // (the first tick() always checks).
     clock.currentMs = timeNearRollover;
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     updater.tick();
     Mock::VerifyAndClearExpectations(&versionSource);
 
     // The clock has wrapped. Only 31 ms have elapsed since timeNearRollover,
-    // although _lastCheckMs is a huge number: no check yet. With no
+    // although the last check's clock value is a huge number: no check yet. With no
     // expectation set, the StrictMock fails on any fetch.
     clock.currentMs = 20;
     updater.tick();
@@ -578,15 +640,15 @@ TEST_F(OtaUpdaterTest, ManualCheckDoesNotResetPeriodicCheckTimer)
     updater.checkForUpdateNow();
     Mock::VerifyAndClearExpectations(&versionSource);
 
-    // Exactly 100 ms after the periodic check at 101 ms: not due (strict '>').
-    // With no expectation set, the StrictMock fails on any fetch. (The Unity
-    // original set the clock here but never called tick().)
-    clock.currentMs = 201;
+    // 99 ms after the periodic check at 101 ms: not due (but 50 ms after the
+    // manual check, so a timer moved by it would fail below). With no
+    // expectation set, the StrictMock fails on any fetch.
+    clock.currentMs = 200;
     updater.tick();
     Mock::VerifyAndClearExpectations(&versionSource);
 
-    // 101 ms after the periodic check at 101 ms: the next periodic check runs.
-    clock.currentMs = 202;
+    // Exactly the interval after the periodic check at 101 ms: due (>=).
+    clock.currentMs = 201;
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     updater.tick();
 }

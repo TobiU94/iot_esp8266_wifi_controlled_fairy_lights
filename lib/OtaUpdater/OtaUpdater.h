@@ -131,7 +131,12 @@ private:
     IClock &_clock;
 
     uint32_t _checkIntervalMs;
-    uint32_t _lastCheckMs = 0;
+
+    // Automatic schedule (data-model.md, Schedule). 32-bit wrap-safe: the
+    // waits are at most the interval. Manual checks change none of these.
+    bool _firstCheckDone = false;  // the first tick() checks at once
+    uint32_t _lastAutoCheckMs = 0; // clock when the last automatic check started
+    uint32_t _waitMs = 0;          // wait after _lastAutoCheckMs until the next one
 
     // Milliseconds since construction, without the 2^32 ms wrap of
     // IClock::millis() (data-model.md, "Event times").
