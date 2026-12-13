@@ -159,7 +159,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 ### Evidence and PR 1
 
-- [ ] T020 [US1] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`. Note the test count, and the flash and RAM change against T001 (Principles III, VIII).
+- [X] T020 [US1] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`. Note the test count, and the flash and RAM change against T001 (Principles III, VIII).
 - [ ] T021 [US1] Debug build with a temporary `firmware-missing.bin` URL in `include/ota_config.h`, then [quickstart.md](quickstart.md) §2 steps 1, 2, 4 and 11.
   - In this PR the first automatic check still comes one interval after start, so trigger the checks with `/ota/check-now`.
   - Restore `include/ota_config.h` byte for byte; `git diff --ignore-cr-at-eol` must be empty.
