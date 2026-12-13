@@ -68,7 +68,7 @@ Every check reads `version.txt` from the latest GitHub release:
 
 `lastCheck` and `lastInstall` are kept in RAM since the lamp started and are not read live, so they show up in the 503 response too. Looking at the status is not a check: it never changes them.
 
-`lastCheck` reports how the last check ended, automatic or `POST /ota/check-now`, e.g. `{"result": "fetchFailed", "error": "connection refused", "consecutiveFailures": 3, "agoSeconds": 95, "at": null}`:
+`lastCheck` reports how the last check ended, automatic or `POST /ota/check-now`, e.g. `{"result": "fetchFailed", "error": "connection refused", "consecutiveFailures": 3, "agoSeconds": 95, "at": "2026-12-14T07:41:03Z"}`:
 
 | `lastCheck.result` | Meaning |
 | :--- | :--- |
@@ -78,9 +78,9 @@ Every check reads `version.txt` from the latest GitHub release:
 | `upToDate` | `version.txt` is valid but not an update for the running firmware. |
 | `updateFound` | An update was found; what the install did is in `lastInstall`. |
 
-`error` is `null` unless `result` is `fetchFailed`. `consecutiveFailures` counts the `fetchFailed` checks in a row and goes back to 0 with any other result. `agoSeconds` is the time since the check in whole seconds, `null` before the first check. `at` is always `null` for now; it will hold the real time of the check once the lamp knows it.
+`error` is `null` unless `result` is `fetchFailed`. `consecutiveFailures` counts the `fetchFailed` checks in a row and goes back to 0 with any other result. `agoSeconds` is the time since the check in whole seconds, `null` before the first check. `at` is the UTC time of the check (`YYYY-MM-DDTHH:MM:SSZ`) once the lamp knows the real time, and `null` before that or before the first check. Checks from before the time arrived get their `at` too, counted back from their age. The lamp accepts a real time only if it isn't earlier than its build time (2026-12-13 for builds without a machine-readable build time).
 
-`lastInstall` reports the last install attempt, e.g. `{"result": "failed", "error": "File Not Found (404)", "agoSeconds": 42, "at": null}`:
+`lastInstall` reports the last install attempt, e.g. `{"result": "failed", "error": "File Not Found (404)", "agoSeconds": 42, "at": "2026-12-14T07:41:56Z"}`:
 
 | `lastInstall.result` | Meaning |
 | :--- | :--- |
@@ -99,5 +99,7 @@ Known limitations of installs and the lights:
 
 * **`/off` can start an install.** With an update waiting, switching the lights off starts the download, and the lamp restarts within about half a minute; it doesn't answer during that time.
 * **The lights stay off after an update restart.** This happens at the fallback install at the next automatic check, when `POST /ota/check-now` finds an update while the lights are on, and when the lights are switched on during an install that has already started. They stay off until switched on again.
+
+The lamp gets the real time over NTP: after connecting to Wi-Fi it sends UDP requests (port 123) to `pool.ntp.org` and `time.google.com`, and it may also use an NTP server the router announces (a FRITZ!Box does). The time is only used for `at`; checks and retries run on the lamp's own clock, so a lamp without NTP works the same, just with `at: null`.
 
 The endpoint is unauthenticated, like all endpoints of the lamp: anyone on the network can see the running and the published version, the check and install results with their reasons and ages, the failure count, the time until the next check, and a waiting update. None of it is secret.

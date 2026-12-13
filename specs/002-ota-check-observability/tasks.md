@@ -342,8 +342,8 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - neither blocks.
 
   In `src/main.cpp`, call `begin()` after `autoConnect()` and inject the adapter into `OtaUpdater`. It is unverified until T065.
-- [ ] T062 [P] [US1] Document in `README.md` the `at` fields and the outbound NTP connection (UDP 123 to `pool.ntp.org` and `time.google.com`, or the router's NTP server from DHCP) (Principle IV).
-- [ ] T063 [P] [US1] Update the architecture table in `CLAUDE.md`: contracts `IWallClock`, `ILightState` (`lib/Hal/`) and the changed `IVersionSource`; core modules `OtaStatusJson` and `UtcTime`; adapter `Esp8266WallClock` (Principle IX, single source of truth).
+- [X] T062 [P] [US1] Document in `README.md` the `at` fields and the outbound NTP connection (UDP 123 to `pool.ntp.org` and `time.google.com`, or the router's NTP server from DHCP) (Principle IV).
+- [X] T063 [P] [US1] Update the architecture table in `CLAUDE.md`: contracts `IWallClock`, `ILightState` (`lib/Hal/`) and the changed `IVersionSource`; core modules `OtaStatusJson` and `UtcTime`; adapter `Esp8266WallClock` (Principle IX, single source of truth).
 - [ ] T064 [US1] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change.
 - [ ] T065 [US1] On-device check, [quickstart.md](quickstart.md) §2 steps 3 and 10. For step 10, block NTP at the router, or start the lamp with the internet down, and time `/on` and `/off` both ways (≤ 1 s, SC-007). Then the full OTA path, §3, because `setup()` changed (Principle III). Restore `include/ota_config.h`.
 - [ ] T066 [US1] Push `feature/002-real-time` with an explicit refspec and open PR 4 into `develop` with the evidence.
