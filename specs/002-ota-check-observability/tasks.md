@@ -56,7 +56,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 **Purpose**: Know the starting point the PRs are measured against.
 
-- [ ] T001 Rebase `feature/002-ota-check-observability` onto the current `develop`. Then run `pio test -e native` and `pio run -e nodemcuv2-release`, and note for the PR 1 description: the number of tests (123 expected), the image size (493,975 bytes expected) and the RAM use, using the environments in `platformio.ini`.
+- [X] T001 Rebase `feature/002-ota-check-observability` onto the current `develop`. Then run `pio test -e native` and `pio run -e nodemcuv2-release`, and note for the PR 1 description: the number of tests (123 expected), the image size (493,975 bytes expected) and the RAM use, using the environments in `platformio.ini`.
 
 ---
 
@@ -64,7 +64,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 **Purpose**: Two refactors that the user stories build on, both without behavior change.
 
-- [ ] T002 Write tests that pin today's `/ota/status` body exactly, in the new `test/test_ota_status_json/test_ota_status_json.cpp`. They target `bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size)`, declared in the new `lib/OtaStatusJson/OtaStatusJson.h` with a stub that returns `false`. Cases:
+- [X] T002 Write tests that pin today's `/ota/status` body exactly, in the new `test/test_ota_status_json/test_ota_status_json.cpp`. They target `bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size)`, declared in the new `lib/OtaStatusJson/OtaStatusJson.h` with a stub that returns `false`. Cases:
   - a valid newer release,
   - invalid `version.txt`,
   - failed lookup (`available` `null`),
@@ -72,7 +72,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - a `current` version longer than 64 characters (returns `false`).
 
   Copy the expected strings from the current `jsonFormat` in `lib/LightWebServer/LightWebServer.cpp`.
-- [ ] T003 Move the JSON building (`jsonFormat`, `lastInstallResultName()`, the value buffers and the compile-time buffer size) from the `/ota/status` handler in `lib/LightWebServer/LightWebServer.cpp` into `lib/OtaStatusJson/OtaStatusJson.cpp`. Expose the buffer size as `OtaStatusJson::BUFFER_SIZE`. The handler keeps the 500 reply when formatting fails, and the 200/503 choice. No Arduino headers in `lib/OtaStatusJson/`. T002 passes and the release build succeeds. Commit as `refactor:`.
+- [X] T003 Move the JSON building (`jsonFormat`, `lastInstallResultName()`, the value buffers and the compile-time buffer size) from the `/ota/status` handler in `lib/LightWebServer/LightWebServer.cpp` into `lib/OtaStatusJson/OtaStatusJson.cpp`. Expose the buffer size as `OtaStatusJson::BUFFER_SIZE`. The handler keeps the 500 reply when formatting fails, and the 200/503 choice. No Arduino headers in `lib/OtaStatusJson/`. T002 passes and the release build succeeds. Commit as `refactor:`.
 - [ ] T004 Change `IVersionSource::fetchAvailableVersion()` to return `VersionFetch` in `lib/OtaUpdater/OtaDependencies.h`, as in [contracts/core-boundaries.md](contracts/core-boundaries.md#changed-iversionsource-research-r3). Then:
   - Update `MockVersionSource`, `ReturnsVersion(version)` and a new `FetchFails(error = "")` helper in `test/mocks/MockOtaDependencies.h`.
   - Replace every `Return(false)` fetch in `test/test_ota_updater/test_ota_updater.cpp` with `FetchFails()`.
