@@ -54,12 +54,23 @@ Every check (every 24 hours, or `POST /ota/check-now`) reads `version.txt` from 
 * A lamp running a release installs only a **strictly newer** release, compared numerically (`1.10.0` is newer than `1.9.0`). It never downgrades.
 * A lamp running something that is not a release (a debug build, a local build without a version, or a `-dev.<run_number>` build flashed by hand) installs the current release, even if its number is lower.
 
-`GET /ota/status` shows the result of that rule without installing anything:
+`GET /ota/status` shows the result of that rule without installing anything. It always answers with the same JSON fields; the status code tells whether `version.txt` could be read just now:
 
 | Situation | Response |
 | :--- | :--- |
-| `version.txt` unreachable | HTTP 503, `Unable to query firmware version` |
-| `version.txt` invalid | HTTP 200, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false}` |
-| `version.txt` valid | HTTP 200, e.g. `{"current": "0.2.2", "available": "0.2.3", "availableValid": true, "updateAvailable": true}` |
+| `version.txt` unreachable | HTTP 503, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastInstall": {...}}` |
+| `version.txt` invalid | HTTP 200, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastInstall": {...}}` |
+| `version.txt` valid | HTTP 200, e.g. `{"current": "0.2.2", "available": "0.2.3", "availableValid": true, "updateAvailable": true, "lastInstall": {...}}` |
+
+`lastInstall` reports the last install attempt since the lamp started, e.g. `{"result": "failed", "error": "File Not Found (404)"}`. It is kept in RAM only and is not read live, so it shows up in the 503 response too:
+
+| `lastInstall.result` | Meaning |
+| :--- | :--- |
+| `none` | No install attempted since the lamp started. |
+| `failed` | The last attempt failed; the lamp keeps running its firmware and tries again at the next check. `error` holds the reason from the ESP8266 update library (at most 64 characters; characters that aren't printable ASCII, `"` and `\` are shown as `?`). |
+| `noUpdate` | The server answered "not modified" (HTTP 304). |
+| `succeeded` | The install finished. Normally never seen: the lamp restarts right after a successful install, which resets `lastInstall` to `none`. |
+
+`error` is `null` unless `result` is `failed`. A check that installs nothing (no newer version, invalid or unreachable `version.txt`) leaves `lastInstall` unchanged; only the next install attempt replaces it.
 
 The endpoint is unauthenticated, like all endpoints of the lamp.

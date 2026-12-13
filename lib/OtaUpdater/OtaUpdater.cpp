@@ -2,6 +2,40 @@
 
 #include "ReleaseVersion.h"
 
+namespace
+{
+    LastInstallResult toLastInstallResult(FirmwareUpdateResult result)
+    {
+        switch (result)
+        {
+        case FirmwareUpdateResult::Failed:
+            return LastInstallResult::Failed;
+        case FirmwareUpdateResult::NoUpdate:
+            return LastInstallResult::NoUpdate;
+        case FirmwareUpdateResult::Succeeded:
+            return LastInstallResult::Succeeded;
+        }
+        return LastInstallResult::Failed;
+    }
+
+    // Cuts the installer's error text to LastInstall::MAX_ERROR_LENGTH and
+    // replaces every character outside printable ASCII, and '"' and '\', by
+    // '?', so it can be written into JSON without escaping.
+    std::string sanitizeError(const std::string &error)
+    {
+        std::string sanitized = error.substr(0, LastInstall::MAX_ERROR_LENGTH);
+        for (char &c : sanitized)
+        {
+            const unsigned char byte = static_cast<unsigned char>(c);
+            if (byte < 0x20 || byte > 0x7E || c == '"' || c == '\\')
+            {
+                c = '?';
+            }
+        }
+        return sanitized;
+    }
+}
+
 OtaUpdater::OtaUpdater(
     const BuildInfo &buildInfo,
     const char *firmwareUrl,
@@ -49,8 +83,11 @@ void OtaUpdater::checkForUpdate()
         return;
     }
 
-    // Case 2: version.txt names a release that should replace the running firmware -> install it
-    _firmwareInstaller.install(_firmwareUrl);
+    // Case 2: version.txt names a release that should replace the running firmware -> install it,
+    // and keep the outcome for getUpdateStatus() (a successful install normally reboots first)
+    const FirmwareInstallOutcome outcome = _firmwareInstaller.install(_firmwareUrl);
+    _lastInstall.result = toLastInstallResult(outcome.result);
+    _lastInstall.error = sanitizeError(outcome.error);
 }
 
 const char *OtaUpdater::getCurrentFirmwareVersion() const
@@ -67,7 +104,8 @@ OtaStatus OtaUpdater::getUpdateStatus()
         "",
         false,
         false,
-        false};
+        false,
+        _lastInstall}; // stored, so reported whether or not the query below succeeds
 
     // checks whether query is successful, and if so in-place modifies status.availableVersion
     status.querySucceeded = fetchAvailableVersion(status.availableVersion);
