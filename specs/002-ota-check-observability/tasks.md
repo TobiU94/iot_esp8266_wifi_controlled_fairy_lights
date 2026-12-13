@@ -73,7 +73,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
   Copy the expected strings from the current `jsonFormat` in `lib/LightWebServer/LightWebServer.cpp`.
 - [X] T003 Move the JSON building (`jsonFormat`, `lastInstallResultName()`, the value buffers and the compile-time buffer size) from the `/ota/status` handler in `lib/LightWebServer/LightWebServer.cpp` into `lib/OtaStatusJson/OtaStatusJson.cpp`. Expose the buffer size as `OtaStatusJson::BUFFER_SIZE`. The handler keeps the 500 reply when formatting fails, and the 200/503 choice. No Arduino headers in `lib/OtaStatusJson/`. T002 passes and the release build succeeds. Commit as `refactor:`.
-- [ ] T004 Change `IVersionSource::fetchAvailableVersion()` to return `VersionFetch` in `lib/OtaUpdater/OtaDependencies.h`, as in [contracts/core-boundaries.md](contracts/core-boundaries.md#changed-iversionsource-research-r3). Then:
+- [X] T004 Change `IVersionSource::fetchAvailableVersion()` to return `VersionFetch` in `lib/OtaUpdater/OtaDependencies.h`, as in [contracts/core-boundaries.md](contracts/core-boundaries.md#changed-iversionsource-research-r3). Then:
   - Update `MockVersionSource`, `ReturnsVersion(version)` and a new `FetchFails(error = "")` helper in `test/mocks/MockOtaDependencies.h`.
   - Replace every `Return(false)` fetch in `test/test_ota_updater/test_ota_updater.cpp` with `FetchFails()`.
   - Adapt `OtaUpdater::fetchAvailableVersion()` in `lib/OtaUpdater/OtaUpdater.cpp`.

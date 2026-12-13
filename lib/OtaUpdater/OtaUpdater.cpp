@@ -122,7 +122,12 @@ OtaStatus OtaUpdater::getUpdateStatus()
 
 bool OtaUpdater::fetchAvailableVersion(std::string &availableVersion)
 {
-    return _versionSource.fetchAvailableVersion(availableVersion);
+    const VersionFetch fetch = _versionSource.fetchAvailableVersion();
+    if (fetch.ok)
+    {
+        availableVersion = fetch.version;
+    }
+    return fetch.ok;
 }
 
 bool OtaUpdater::isUpdate(const std::string &availableVersion) const

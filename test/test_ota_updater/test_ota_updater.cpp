@@ -10,7 +10,6 @@
 
 using ::testing::_;
 using ::testing::Mock;
-using ::testing::Return;
 using ::testing::StrEq;
 using ::testing::StrictMock;
 using ::testing::TestParamInfo;
@@ -270,11 +269,11 @@ TEST_P(UpdateDecisionTest, InstallsOnlyForNewerRelease)
 
     if (c.fetchOk)
     {
-        EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion(c.available));
+        EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion(c.available));
     }
     else
     {
-        EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(Return(false));
+        EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(FetchFails());
     }
 
     if (c.installs)
@@ -336,7 +335,7 @@ TEST_P(RunningVersionTest, NonReleaseFirmwareIsReplacedOnlyByValidRelease)
     const RunningCase &c = GetParam();
     buildInfo = BuildInfo{c.running, "a1b2c3", "2026-01-01T12:00:00"};
 
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion(c.available));
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion(c.available));
     if (c.installs)
     {
         EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
@@ -371,11 +370,11 @@ TEST_P(UpdateStatusTest, ReportsAllFieldsWithoutInstalling)
 
     if (c.fetchOk)
     {
-        EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion(c.available));
+        EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion(c.available));
     }
     else
     {
-        EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(Return(false));
+        EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(FetchFails());
     }
     EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
@@ -415,13 +414,13 @@ TEST_P(PeriodicCheckDueTest, RunsOnlyAfterInterval)
 
     if (c.due)
     {
-        EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+        EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     }
     else
     {
         // No action attached: Times(0) plus an action would print a
         // "Too many actions" warning (research.md R5).
-        EXPECT_CALL(versionSource, fetchAvailableVersion(_)).Times(0);
+        EXPECT_CALL(versionSource, fetchAvailableVersion()).Times(0);
     }
     EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
@@ -450,18 +449,18 @@ TEST_P(ElapsedSinceLastCheckTest, RunsOnlyAfterIntervalSinceLastCheck)
 
     // Establish the last periodic check (due: more than 100 ms after 0).
     clock.currentMs = c.lastCheckMs;
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     updater.checkForUpdateIfDue();
     Mock::VerifyAndClearExpectations(&versionSource);
 
     clock.currentMs = c.nowMs;
     if (c.due)
     {
-        EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+        EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     }
     else
     {
-        EXPECT_CALL(versionSource, fetchAvailableVersion(_)).Times(0);
+        EXPECT_CALL(versionSource, fetchAvailableVersion()).Times(0);
     }
     EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
@@ -485,7 +484,7 @@ TEST_F(OtaUpdaterTest, ManualCheckBypassesInterval)
 {
     clock.currentMs = 99;
 
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
     updater.checkForUpdateNow();
@@ -499,7 +498,7 @@ TEST_F(OtaUpdaterTest, PeriodicCheckPreservesRolloverSafeElapsedTime)
     // The first check happens shortly before the uint32_t timer wraps around.
     // now - _lastCheckMs (still 0) is far beyond the interval: fetch.
     clock.currentMs = timeNearRollover;
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     updater.checkForUpdateIfDue();
     Mock::VerifyAndClearExpectations(&versionSource);
 
@@ -513,7 +512,7 @@ TEST_F(OtaUpdaterTest, PeriodicCheckPreservesRolloverSafeElapsedTime)
     // 100 ms after the wrap, (100 - (UINT32_MAX - 10)) mod 2^32 = 111 ms have
     // elapsed, which exceeds the interval: the second check runs.
     clock.currentMs = 100;
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     updater.checkForUpdateIfDue();
 }
 
@@ -522,7 +521,7 @@ TEST_F(OtaUpdaterTest, PeriodicCheckPreservesRolloverSafeElapsedTime)
 // firmware URL down.
 TEST_P(InstallerResultTest, IsNotConfusedWithVersionDecision)
 {
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.4"));
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.4"));
     EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL))).WillOnce(InstallReturns(GetParam()));
 
     updater.checkForUpdate();
@@ -542,14 +541,14 @@ TEST_F(OtaUpdaterTest, ManualCheckDoesNotResetPeriodicCheckTimer)
 {
     // Establish the periodic check timestamp at 101 ms.
     clock.currentMs = 101;
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     updater.checkForUpdateIfDue();
     Mock::VerifyAndClearExpectations(&versionSource);
 
     // A manual check fetches immediately, but must not update the periodic
     // check timestamp.
     clock.currentMs = 150;
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     updater.checkForUpdateNow();
     Mock::VerifyAndClearExpectations(&versionSource);
 
@@ -562,7 +561,7 @@ TEST_F(OtaUpdaterTest, ManualCheckDoesNotResetPeriodicCheckTimer)
 
     // 101 ms after the periodic check at 101 ms: the next periodic check runs.
     clock.currentMs = 202;
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
     updater.checkForUpdateIfDue();
 }
 
@@ -575,7 +574,7 @@ TEST_P(InstallOutcomeTest, IsReportedInStatus)
 {
     const InstallOutcomeCase &c = GetParam();
 
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_))
+    EXPECT_CALL(versionSource, fetchAvailableVersion())
         .WillOnce(ReturnsVersion("1.2.4"))  // the manual check: an update
         .WillOnce(ReturnsVersion("1.2.4")); // the status query
     EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
@@ -606,7 +605,7 @@ INSTANTIATE_TEST_SUITE_P(
 TEST_F(OtaUpdaterTest, PeriodicCheckRecordsInstallOutcome)
 {
     clock.currentMs = CHECK_INTERVAL_MS + 1; // due
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_))
+    EXPECT_CALL(versionSource, fetchAvailableVersion())
         .WillOnce(ReturnsVersion("1.2.4"))
         .WillOnce(ReturnsVersion("1.2.4"));
     EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
@@ -624,9 +623,9 @@ TEST_F(OtaUpdaterTest, PeriodicCheckRecordsInstallOutcome)
 // install attempt replaces it, error text included.
 TEST_F(OtaUpdaterTest, OnlyTheNextInstallAttemptReplacesTheOutcome)
 {
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_))
+    EXPECT_CALL(versionSource, fetchAvailableVersion())
         .WillOnce(ReturnsVersion("1.2.4")) // install attempt: fails
-        .WillOnce(Return(false))           // fetch failed
+        .WillOnce(FetchFails())           // fetch failed
         .WillOnce(ReturnsVersion("garbage")) // invalid version.txt
         .WillOnce(ReturnsVersion("1.2.3")) // same version
         .WillOnce(ReturnsVersion("1.2.2")) // older version
@@ -655,9 +654,9 @@ TEST_F(OtaUpdaterTest, OnlyTheNextInstallAttemptReplacesTheOutcome)
 // query itself can't fetch version.txt.
 TEST_F(OtaUpdaterTest, OutcomeIsReportedWhenStatusQueryFails)
 {
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_))
+    EXPECT_CALL(versionSource, fetchAvailableVersion())
         .WillOnce(ReturnsVersion("1.2.4"))
-        .WillOnce(Return(false));
+        .WillOnce(FetchFails());
     EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
         .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "HTTP error: connection failed"));
 
@@ -676,7 +675,7 @@ TEST_P(ErrorTextTest, IsLimitedAndSanitized)
 {
     const ErrorTextCase &c = GetParam();
 
-    EXPECT_CALL(versionSource, fetchAvailableVersion(_))
+    EXPECT_CALL(versionSource, fetchAvailableVersion())
         .WillOnce(ReturnsVersion("1.2.4"))
         .WillOnce(ReturnsVersion("1.2.4"));
     EXPECT_CALL(firmwareInstaller, install(_))

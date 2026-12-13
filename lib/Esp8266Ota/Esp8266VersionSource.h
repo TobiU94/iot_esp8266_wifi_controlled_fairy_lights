@@ -5,7 +5,7 @@ class Esp8266VersionSource : public IVersionSource
 {
 public:
     explicit Esp8266VersionSource(const char *versionUrl);
-    bool fetchAvailableVersion(std::string &availableVersion) override;
+    VersionFetch fetchAvailableVersion() override;
 
 private:
     const char *_versionUrl;

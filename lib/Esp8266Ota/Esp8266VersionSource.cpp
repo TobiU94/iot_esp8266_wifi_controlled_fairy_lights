@@ -79,8 +79,10 @@ namespace
 Esp8266VersionSource::Esp8266VersionSource(const char *versionUrl)
     : _versionUrl(versionUrl) {};
 
-bool Esp8266VersionSource::fetchAvailableVersion(std::string &availableVersion)
+VersionFetch Esp8266VersionSource::fetchAvailableVersion()
 {
+    VersionFetch fetch;
+
     WiFiClientSecure client;
     client.setInsecure(); // TODO: ultimately replace by safe connection
 
@@ -95,7 +97,7 @@ bool Esp8266VersionSource::fetchAvailableVersion(std::string &availableVersion)
     {
         Serial.printf("Version request failed: HTTP %d\n", httpCode);
         http.end(); // ensure clean shutdown of HTTPClient, even if request failed
-        return false;
+        return fetch;
     }
 
     BoundedBody body;
@@ -108,9 +110,10 @@ bool Esp8266VersionSource::fetchAvailableVersion(std::string &availableVersion)
     if (bytesRead < 0 && !body.isFull())
     {
         Serial.printf("Version response read failed: %s\n", HTTPClient::errorToString(bytesRead).c_str());
-        return false;
+        return fetch;
     }
 
-    availableVersion = body.trimmed();
-    return true;
+    fetch.ok = true;
+    fetch.version = body.trimmed();
+    return fetch;
 }
