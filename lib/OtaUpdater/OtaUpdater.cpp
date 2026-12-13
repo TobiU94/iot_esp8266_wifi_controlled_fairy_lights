@@ -1,6 +1,7 @@
 #include "OtaUpdater.h"
 
 #include "ReleaseVersion.h"
+#include "UtcTime.h"
 
 namespace
 {
@@ -43,6 +44,7 @@ OtaUpdater::OtaUpdater(
     IVersionSource &versionSource,
     IFirmwareInstaller &firmwareInstaller,
     IClock &clock,
+    const IWallClock &wallClock,
     const ILightState &lights,
     uint32_t checkIntervalMs,
     uint32_t retryBaseMs)
@@ -51,9 +53,11 @@ OtaUpdater::OtaUpdater(
       _versionSource(versionSource),
       _firmwareInstaller(firmwareInstaller),
       _clock(clock),
+      _wallClock(wallClock),
       _lights(lights),
       _checkIntervalMs(checkIntervalMs),
       _retryBaseMs(retryBaseMs),
+      _plausibilityFloor(UtcTime::plausibilityFloor(buildInfo.buildTimestamp)),
       _lastSeenMs(clock.millis()) {};
 
 void OtaUpdater::refreshUptime()
@@ -73,13 +77,19 @@ void OtaUpdater::recordCheck(CheckResult result, const std::string &error)
     _lastCheckAtMs = _uptimeMs;
 }
 
-EventAge OtaUpdater::ageOf(bool happened, uint64_t atMs) const
+EventAge OtaUpdater::ageOf(bool happened, uint64_t atMs, bool timeKnown, int64_t utcNow) const
 {
     EventAge age;
     if (happened)
     {
         age.happened = true;
         age.agoSeconds = (_uptimeMs - atMs) / 1000;
+        if (timeKnown)
+        {
+            // Events from before the time was known get a time too (FR-008).
+            age.atKnown = true;
+            age.atEpochSeconds = utcNow - static_cast<int64_t>(age.agoSeconds);
+        }
     }
     return age;
 }
@@ -207,9 +217,11 @@ OtaStatus OtaUpdater::getUpdateStatus()
     // Stored, so reported whether or not the query below succeeds. The query
     // is not a check: it changes neither record.
     status.lastInstall = _lastInstall;
-    status.lastInstall.age = ageOf(_lastInstall.result != LastInstallResult::None, _lastInstallAtMs);
+    int64_t utcNow = 0;
+    const bool timeKnown = _wallClock.utcNow(utcNow) && utcNow >= _plausibilityFloor; // FR-010
+    status.lastInstall.age = ageOf(_lastInstall.result != LastInstallResult::None, _lastInstallAtMs, timeKnown, utcNow);
     status.lastCheck = _lastCheck;
-    status.lastCheck.age = ageOf(_lastCheck.result != CheckResult::None, _lastCheckAtMs);
+    status.lastCheck.age = ageOf(_lastCheck.result != CheckResult::None, _lastCheckAtMs, timeKnown, utcNow);
     status.nextCheckInSeconds = nextCheckInMs() / 1000;
     status.waitingUpdate = _waitingUpdate;
 

@@ -312,7 +312,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 **Independent Test**: Reset the lamp and wait about a minute. Expected: both `at` fields show a plausible UTC time. With NTP blocked, they are `null`, and everything else works as fast as before.
 
 - [X] T054 [US1] After PR 3 is merged, create `feature/002-real-time` from the current `develop`.
-- [ ] T055 [P] [US1] Add `IWallClock` to `lib/OtaUpdater/OtaDependencies.h` per [contracts/core-boundaries.md](contracts/core-boundaries.md#new-iwallclock-research-r4-r5). Add `FakeWallClock` (public `bool known = false; int64_t epochSeconds = 0;`) to `test/mocks/MockOtaDependencies.h`.
+- [X] T055 [P] [US1] Add `IWallClock` to `lib/OtaUpdater/OtaDependencies.h` per [contracts/core-boundaries.md](contracts/core-boundaries.md#new-iwallclock-research-r4-r5). Add `FakeWallClock` (public `bool known = false; int64_t epochSeconds = 0;`) to `test/mocks/MockOtaDependencies.h`.
 - [X] T056 [P] [US1] Tests in the new `test/test_utc_time/test_utc_time.cpp` for pure functions declared in the new `lib/OtaUpdater/UtcTime.h`, with stubs.
   - `formatUtcIso(int64_t epochSeconds, char (&out)[21])`:
     - 0 → `1970-01-01T00:00:00Z`;
@@ -325,18 +325,18 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
     - `19700101-101010`, `Dec 13 2026 10:00:00`, the empty string, and out-of-range fields don't.
   - `plausibilityFloor(const char *buildTimestamp)`: the parsed build time, else 1797120000.
 - [X] T057 [US1] Implement `lib/OtaUpdater/UtcTime.cpp` with days-from-civil arithmetic, without `gmtime()` (research R4, R5). T056 passes.
-- [ ] T058 [US1] Tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` TimeReference; FR-008, FR-010):
+- [X] T058 [US1] Tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` TimeReference; FR-008, FR-010):
   - the UTC time is unknown while `FakeWallClock` isn't `known`, or is below the floor;
   - once known, the event time = `utcNow − agoSeconds`, for both records, including events that happened before the time became known;
   - no time for records without an event.
-- [ ] T059 [US1] Add `IWallClock &` to the `OtaUpdater` constructor in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (`data-model.md` TimeReference.atUtc (derived)):
+- [X] T059 [US1] Add `IWallClock &` to the `OtaUpdater` constructor in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (`data-model.md` TimeReference.atUtc (derived)):
   - the floor comes from `BuildInfo::buildTimestamp` via `plausibilityFloor()`;
   - the status carries an optional event epoch per record;
   - update the fixtures in `test/test_ota_updater/test_ota_updater.cpp`.
 
   T058 passes.
 - [ ] T060 [US1] Test, then implement, the `at` strings, or `null`, for `lastCheck` and `lastInstall` in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`.
-- [ ] T061 [US1] Create the adapter `Esp8266WallClock` in the new `lib/Esp8266Ota/Esp8266WallClock.h` and `.cpp`:
+- [X] T061 [US1] Create the adapter `Esp8266WallClock` in the new `lib/Esp8266Ota/Esp8266WallClock.h` and `.cpp`:
   - `begin()` calls `configTime(0, 0, "pool.ntp.org", "time.google.com")`;
   - `utcNow()` reads `time(nullptr)` and returns `false` while it is 0;
   - neither blocks.

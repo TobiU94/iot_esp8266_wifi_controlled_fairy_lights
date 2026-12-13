@@ -19,12 +19,18 @@ enum class LastInstallResult
     Succeeded
 };
 
-// How long ago an event happened, in whole seconds since it completed.
-// happened is false if there was no such event since boot.
+// How long ago an event happened, in whole seconds since it completed, and
+// when (UTC) if the lamp knows the real time. happened is false if there was
+// no such event since boot.
 struct EventAge
 {
     bool happened = false;
     uint64_t agoSeconds = 0;
+    // True if happened and the lamp has a plausible real time (FR-008,
+    // FR-010); atEpochSeconds is then the event's UTC time in seconds since
+    // 1970, derived as the real time now minus agoSeconds.
+    bool atKnown = false;
+    int64_t atEpochSeconds = 0;
 };
 
 // Outcome of the last install attempt since boot, kept in RAM only. A check
@@ -108,6 +114,7 @@ public:
         IVersionSource &versionSource,
         IFirmwareInstaller &firmwareInstaller,
         IClock &clock,
+        const IWallClock &wallClock,
         const ILightState &lights,
         uint32_t checkIntervalMs,
         uint32_t retryBaseMs);
@@ -153,8 +160,9 @@ private:
     // Milliseconds until the next automatic check is due; 0 if due now.
     uint32_t nextCheckInMs() const;
 
-    // Age of an event that happened at uptime `atMs`, if it happened at all.
-    EventAge ageOf(bool happened, uint64_t atMs) const;
+    // Age of an event that happened at uptime `atMs`, if it happened at all,
+    // and its UTC time if `timeKnown` (then `utcNow` is the real time now).
+    EventAge ageOf(bool happened, uint64_t atMs, bool timeKnown, int64_t utcNow) const;
 
     // dependency-injected; not owned
     const BuildInfo &_buildInfo;
@@ -162,10 +170,15 @@ private:
     IVersionSource &_versionSource;
     IFirmwareInstaller &_firmwareInstaller;
     IClock &_clock;
+    const IWallClock &_wallClock;
     const ILightState &_lights;
 
     uint32_t _checkIntervalMs;
     uint32_t _retryBaseMs; // first retry wait after a failed automatic check
+
+    // Earliest real time accepted as plausible: the build time, if known
+    // (research R5).
+    int64_t _plausibilityFloor;
 
     // Automatic schedule (data-model.md, Schedule). 32-bit wrap-safe: the
     // waits are at most the interval. Manual checks change none of these.
