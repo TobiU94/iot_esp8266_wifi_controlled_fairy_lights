@@ -7,6 +7,26 @@
 #include "ota_config.h"
 #include "BuildInfo.h"
 
+namespace
+{
+    // Names of LastInstallResult in the /ota/status JSON.
+    const char *lastInstallResultName(LastInstallResult result)
+    {
+        switch (result)
+        {
+        case LastInstallResult::None:
+            return "none";
+        case LastInstallResult::Failed:
+            return "failed";
+        case LastInstallResult::NoUpdate:
+            return "noUpdate";
+        case LastInstallResult::Succeeded:
+            return "succeeded";
+        }
+        return "none";
+    }
+}
+
 LightWebServer::LightWebServer(RelayController &relay, OtaUpdater &otaUpdater, const BuildInfo &buildInfo)
     : _relay(relay), _otaUpdater(otaUpdater), _buildInfo(buildInfo), _server(80) {}
 
@@ -32,21 +52,21 @@ void LightWebServer::begin()
                {
             const OtaStatus status = _otaUpdater.getUpdateStatus();
 
-            if (!status.querySucceeded)
-            {
-                _server.send(HTTP_CODE_SERVICE_UNAVAILABLE, "text/plain", "Unable to query firmware version");
-                return ;
-            }
-
-            // 1. Single source of truth for the response format. "available" is
-            //    filled in below: a quoted release version, or null if version.txt
-            //    was invalid (raw remote text is never echoed into the JSON).
+            // 1. Single source of truth for the response format, for both 200
+            //    and 503. "available" is a quoted release version, or null if
+            //    version.txt was invalid or unreachable (raw remote text is never
+            //    echoed into the JSON). "lastInstall" is stored, not live, so it
+            //    is reported even if version.txt is unreachable right now.
             static constexpr char jsonFormat[] =
                 "{\n"
                 "  \"current\": \"%s\",\n"
                 "  \"available\": %s,\n"
                 "  \"availableValid\": %s,\n"
-                "  \"updateAvailable\": %s\n"
+                "  \"updateAvailable\": %s,\n"
+                "  \"lastInstall\": {\n"
+                "    \"result\": \"%s\",\n"
+                "    \"error\": %s\n"
+                "  }\n"
                 "}";
 
             // A valid release version is digits and dots only, so it needs no
@@ -57,17 +77,32 @@ void LightWebServer::begin()
                 snprintf(availableJson, sizeof(availableJson), "\"%s\"", status.availableVersion.c_str());
             }
 
-            // 2. Fixed-size stack buffer. It used to be sized by the length of the
-            //    remote version.txt, so a long response could overflow the stack.
-            //    Only a valid release version (at most 32 characters) is printed
-            //    now, and the running version comes from the build.
-            char jsonBuffer[256];
+            // OtaUpdater limits the error text to LastInstall::MAX_ERROR_LENGTH
+            // printable ASCII characters without '"' and '\', so it needs no
+            // JSON escaping either. null unless the last install failed.
+            char errorJson[LastInstall::MAX_ERROR_LENGTH + 3] = "null"; // + 2 quotes + '\0'
+            if (status.lastInstall.result == LastInstallResult::Failed)
+            {
+                snprintf(errorJson, sizeof(errorJson), "\"%s\"", status.lastInstall.error.c_str());
+            }
+
+            // 2. Fixed-size stack buffer, sized at compile time from the format
+            //    and the longest value of each field. The running version comes
+            //    from the build and has no enforced limit: a version longer than
+            //    MAX_CURRENT_LENGTH gives the 500 below instead of a cut-off reply.
+            static constexpr size_t MAX_CURRENT_LENGTH = 64;
+            static constexpr size_t MAX_BOOL_LENGTH = sizeof("false") - 1;
+            static constexpr size_t MAX_RESULT_LENGTH = sizeof("succeeded") - 1;
+            char jsonBuffer[sizeof(jsonFormat) + MAX_CURRENT_LENGTH + sizeof(availableJson)
+                            + 2 * MAX_BOOL_LENGTH + MAX_RESULT_LENGTH + sizeof(errorJson)];
 
             const int length = snprintf(jsonBuffer, sizeof(jsonBuffer), jsonFormat,
                                         status.currentVersion.c_str(),
                                         availableJson,
                                         status.availableValid ? "true" : "false",
-                                        status.updateAvailable ? "true" : "false");
+                                        status.updateAvailable ? "true" : "false",
+                                        lastInstallResultName(status.lastInstall.result),
+                                        errorJson);
 
             if (length < 0 || static_cast<size_t>(length) >= sizeof(jsonBuffer))
             {
@@ -75,7 +110,10 @@ void LightWebServer::begin()
                 return;
             }
 
-            _server.send(HTTP_CODE_OK, "application/json", jsonBuffer); });
+            // 3. The status code still tells "version.txt unreachable" (503)
+            //    apart from "invalid" and "valid" (200, see availableValid).
+            _server.send(status.querySucceeded ? HTTP_CODE_OK : HTTP_CODE_SERVICE_UNAVAILABLE,
+                         "application/json", jsonBuffer); });
 
     _server.on("/ota/config", [this]()
                { 

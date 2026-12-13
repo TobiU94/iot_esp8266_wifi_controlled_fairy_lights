@@ -17,6 +17,28 @@ using ::testing::TestParamInfo;
 using ::testing::Values;
 using ::testing::WithParamInterface;
 
+// Prints LastInstallResult by name in failure messages. It lives in the
+// global namespace, next to the enum, so GoogleTest finds it.
+void PrintTo(LastInstallResult result, std::ostream *os)
+{
+    switch (result)
+    {
+    case LastInstallResult::None:
+        *os << "None";
+        return;
+    case LastInstallResult::Failed:
+        *os << "Failed";
+        return;
+    case LastInstallResult::NoUpdate:
+        *os << "NoUpdate";
+        return;
+    case LastInstallResult::Succeeded:
+        *os << "Succeeded";
+        return;
+    }
+    *os << "LastInstallResult(" << static_cast<int>(result) << ")";
+}
+
 // Row types of the parameterized tables. They live in a named namespace, not
 // the anonymous one: GoogleTest stores the row in a class with external
 // linkage, and GCC warns (-Wsubobject-linkage) if its type has internal linkage.
@@ -105,11 +127,48 @@ namespace ota_cases
         *os << "{lastCheckMs=" << c.lastCheckMs << ", nowMs=" << c.nowMs
             << ", due=" << c.due << "}";
     }
+
+    // ---- Last install: what an install attempt leaves in the status -------
+
+    struct InstallOutcomeCase
+    {
+        FirmwareUpdateResult installerResult;
+        const char *installerError; // contract: empty unless Failed
+        LastInstallResult expectedResult;
+        const char *expectedError;
+        const char *name;
+    };
+
+    void PrintTo(const InstallOutcomeCase &c, std::ostream *os)
+    {
+        *os << "{installerResult=" << static_cast<int>(c.installerResult)
+            << ", installerError=\"" << c.installerError << "\", expectedResult=";
+        ::PrintTo(c.expectedResult, os);
+        *os << ", expectedError=\"" << c.expectedError << "\"}";
+    }
+
+    // ---- Last install: the installer's error text, limited and sanitized ---
+
+    struct ErrorTextCase
+    {
+        std::string installerError;
+        std::string expectedError;
+        const char *name;
+    };
+
+    void PrintTo(const ErrorTextCase &c, std::ostream *os)
+    {
+        // Printed as lengths: the texts may hold control characters.
+        *os << "{installerError.size()=" << c.installerError.size()
+            << ", expectedError.size()=" << c.expectedError.size() << "}";
+    }
 }
 
 using ota_cases::DecisionCase;
 using ota_cases::DueCase;
 using ota_cases::ElapsedCase;
+using ota_cases::ErrorTextCase;
+using ota_cases::InstallOutcomeCase;
 using ota_cases::RunningCase;
 using ota_cases::StatusCase;
 
@@ -165,6 +224,14 @@ namespace
     {
     };
 
+    class InstallOutcomeTest : public OtaUpdaterTest, public WithParamInterface<InstallOutcomeCase>
+    {
+    };
+
+    class ErrorTextTest : public OtaUpdaterTest, public WithParamInterface<ErrorTextCase>
+    {
+    };
+
     // ---- Installer result: never changes the version decision --------------
 
     class InstallerResultTest : public OtaUpdaterTest, public WithParamInterface<FirmwareUpdateResult>
@@ -213,7 +280,7 @@ TEST_P(UpdateDecisionTest, InstallsOnlyForNewerRelease)
     if (c.installs)
     {
         EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
-            .WillOnce(Return(FirmwareUpdateResult::Succeeded));
+            .WillOnce(InstallReturns(FirmwareUpdateResult::Succeeded));
     }
     else
     {
@@ -273,7 +340,7 @@ TEST_P(RunningVersionTest, NonReleaseFirmwareIsReplacedOnlyByValidRelease)
     if (c.installs)
     {
         EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
-            .WillOnce(Return(FirmwareUpdateResult::Succeeded));
+            .WillOnce(InstallReturns(FirmwareUpdateResult::Succeeded));
     }
     else
     {
@@ -319,6 +386,8 @@ TEST_P(UpdateStatusTest, ReportsAllFieldsWithoutInstalling)
     EXPECT_EQ(c.updateAvailable, status.updateAvailable); // stays at its default if the query fails
     EXPECT_EQ("1.2.3", status.currentVersion);            // from the build info
     EXPECT_EQ(c.expectedAvailable, status.availableVersion); // not touched by a failed query
+    EXPECT_EQ(LastInstallResult::None, status.lastInstall.result); // no install attempted
+    EXPECT_EQ("", status.lastInstall.error);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -454,7 +523,7 @@ TEST_F(OtaUpdaterTest, PeriodicCheckPreservesRolloverSafeElapsedTime)
 TEST_P(InstallerResultTest, IsNotConfusedWithVersionDecision)
 {
     EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.4"));
-    EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL))).WillOnce(Return(GetParam()));
+    EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL))).WillOnce(InstallReturns(GetParam()));
 
     updater.checkForUpdate();
 }
@@ -496,3 +565,143 @@ TEST_F(OtaUpdaterTest, ManualCheckDoesNotResetPeriodicCheckTimer)
     EXPECT_CALL(versionSource, fetchAvailableVersion(_)).WillOnce(ReturnsVersion("1.2.3"));
     updater.checkForUpdateIfDue();
 }
+
+// ---- Last install attempt (bug ota-install-result-discarded) ----------------
+
+// L1: an install attempt's outcome is kept and reported by getUpdateStatus(),
+// with the installer's error text for a failure. Before the fix the outcome
+// was thrown away.
+TEST_P(InstallOutcomeTest, IsReportedInStatus)
+{
+    const InstallOutcomeCase &c = GetParam();
+
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_))
+        .WillOnce(ReturnsVersion("1.2.4"))  // the manual check: an update
+        .WillOnce(ReturnsVersion("1.2.4")); // the status query
+    EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+        .WillOnce(InstallReturns(c.installerResult, c.installerError));
+
+    updater.checkForUpdateNow();
+    const OtaStatus status = updater.getUpdateStatus();
+
+    EXPECT_EQ(c.expectedResult, status.lastInstall.result);
+    EXPECT_EQ(c.expectedError, status.lastInstall.error);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Results,
+    InstallOutcomeTest,
+    Values(
+        InstallOutcomeCase{FirmwareUpdateResult::Failed, "File Not Found (404)",
+                           LastInstallResult::Failed, "File Not Found (404)", "failed_with_error"},
+        InstallOutcomeCase{FirmwareUpdateResult::Failed, "",
+                           LastInstallResult::Failed, "", "failed_without_error"},
+        InstallOutcomeCase{FirmwareUpdateResult::NoUpdate, "",
+                           LastInstallResult::NoUpdate, "", "no_update"},
+        InstallOutcomeCase{FirmwareUpdateResult::Succeeded, "",
+                           LastInstallResult::Succeeded, "", "succeeded"}),
+    RowName<InstallOutcomeCase>);
+
+// L2: the periodic check records the outcome too.
+TEST_F(OtaUpdaterTest, PeriodicCheckRecordsInstallOutcome)
+{
+    clock.currentMs = CHECK_INTERVAL_MS + 1; // due
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_))
+        .WillOnce(ReturnsVersion("1.2.4"))
+        .WillOnce(ReturnsVersion("1.2.4"));
+    EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+        .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "Not Enough space"));
+
+    updater.checkForUpdateIfDue();
+    const OtaStatus status = updater.getUpdateStatus();
+
+    EXPECT_EQ(LastInstallResult::Failed, status.lastInstall.result);
+    EXPECT_EQ("Not Enough space", status.lastInstall.error);
+}
+
+// L3 (decision D2): checks that install nothing (fetch failed, invalid,
+// same or older version) leave the stored outcome alone; only the next
+// install attempt replaces it, error text included.
+TEST_F(OtaUpdaterTest, OnlyTheNextInstallAttemptReplacesTheOutcome)
+{
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_))
+        .WillOnce(ReturnsVersion("1.2.4")) // install attempt: fails
+        .WillOnce(Return(false))           // fetch failed
+        .WillOnce(ReturnsVersion("garbage")) // invalid version.txt
+        .WillOnce(ReturnsVersion("1.2.3")) // same version
+        .WillOnce(ReturnsVersion("1.2.2")) // older version
+        .WillOnce(ReturnsVersion("1.2.3")) // status query
+        .WillOnce(ReturnsVersion("1.2.4")) // next install attempt: no update
+        .WillOnce(ReturnsVersion("1.2.4")); // status query
+    EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+        .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "File Not Found (404)"))
+        .WillOnce(InstallReturns(FirmwareUpdateResult::NoUpdate));
+
+    for (int check = 0; check < 5; ++check)
+    {
+        updater.checkForUpdateNow();
+    }
+    OtaStatus status = updater.getUpdateStatus();
+    EXPECT_EQ(LastInstallResult::Failed, status.lastInstall.result);
+    EXPECT_EQ("File Not Found (404)", status.lastInstall.error);
+
+    updater.checkForUpdateNow();
+    status = updater.getUpdateStatus();
+    EXPECT_EQ(LastInstallResult::NoUpdate, status.lastInstall.result);
+    EXPECT_EQ("", status.lastInstall.error);
+}
+
+// L4 (decision D4): the stored outcome is reported even when the status
+// query itself can't fetch version.txt.
+TEST_F(OtaUpdaterTest, OutcomeIsReportedWhenStatusQueryFails)
+{
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_))
+        .WillOnce(ReturnsVersion("1.2.4"))
+        .WillOnce(Return(false));
+    EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+        .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "HTTP error: connection failed"));
+
+    updater.checkForUpdateNow();
+    const OtaStatus status = updater.getUpdateStatus();
+
+    EXPECT_FALSE(status.querySucceeded);
+    EXPECT_EQ(LastInstallResult::Failed, status.lastInstall.result);
+    EXPECT_EQ("HTTP error: connection failed", status.lastInstall.error);
+}
+
+// L5 (decision D1): the error text is cut to LastInstall::MAX_ERROR_LENGTH
+// characters, and every character that is not printable ASCII, and '"' and
+// '\', is replaced by '?', so the web layer can write it into JSON as it is.
+TEST_P(ErrorTextTest, IsLimitedAndSanitized)
+{
+    const ErrorTextCase &c = GetParam();
+
+    EXPECT_CALL(versionSource, fetchAvailableVersion(_))
+        .WillOnce(ReturnsVersion("1.2.4"))
+        .WillOnce(ReturnsVersion("1.2.4"));
+    EXPECT_CALL(firmwareInstaller, install(_))
+        .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, c.installerError));
+
+    updater.checkForUpdateNow();
+    const OtaStatus status = updater.getUpdateStatus();
+
+    EXPECT_EQ(c.expectedError, status.lastInstall.error);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Texts,
+    ErrorTextTest,
+    Values(
+        ErrorTextCase{"Update error: ERROR[4]: Not Enough Space",
+                      "Update error: ERROR[4]: Not Enough Space", "plain_text_kept"},
+        ErrorTextCase{std::string(64, 'x'), std::string(64, 'x'), "max_length_kept"},
+        ErrorTextCase{std::string(64, 'x') + "y", std::string(64, 'x'), "over_max_length_cut"},
+        ErrorTextCase{std::string(300, 'x'), std::string(64, 'x'), "long_text_cut"},
+        ErrorTextCase{"say \"hi\"", "say ?hi?", "quotes_replaced"},
+        ErrorTextCase{"C:\\path", "C:?path", "backslash_replaced"},
+        ErrorTextCase{"a\nb\tc\rd", "a?b?c?d", "control_chars_replaced"},
+        ErrorTextCase{std::string("a\0b", 3), "a?b", "nul_replaced"},
+        ErrorTextCase{"del\x7f", "del?", "del_replaced"},
+        ErrorTextCase{"caf\xc3\xa9", "caf??", "non_ascii_replaced"},
+        ErrorTextCase{" ~", " ~", "printable_bounds_kept"}),
+    RowName<ErrorTextCase>);
