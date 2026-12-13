@@ -129,8 +129,9 @@ through RTS so the boot time is known. The relay was switched by `/off` and `/on
 - **Published assets** (downloaded with `gh release download v0.4.0`): `version.txt` is
   exactly `0.4.0\n`; `firmware.bin` contains the string `0.4.0`.
 - **Lamp update:** the lamp that ran `v0.3.1` (step 7) installed `v0.4.0` over the air.
-  The update was triggered outside this session; whether by `POST /ota/check-now` or by
-  the lamp's own check was not recorded.
+  The owner triggered it with `POST /ota/check-now` (outside this session), so this
+  release was installed through the manual path; the periodic 24 h check was not waited
+  for. The periodic path installed a release in step 7 (debug build, 60 s interval).
 - **Lamp after the update** (the owner's browser, and `curl` from the dev container at
   01:39:18):
   - `GET /build/info` → `{"firmwareVersion": "0.4.0", "gitCommitHash": "84376f0", "buildTimestamp": "2026-12-13T01:29:21"}`:
