@@ -1,30 +1,35 @@
 # Bug Verification: OtaUpdater throws away the result of a firmware install
 
 - **Slug**: ota-install-result-discarded
-- **Tested**: 2026-12-12
+- **Tested**: 2026-12-12 (native), 2026-12-13 (on a lamp)
 - **Assessment**: ./assessment.md
 - **Fix**: ./fix.md
-- **Result**: partial. The native reproduction no longer reproduces, and four deliberate
-  defects (mutations) of the fix are all caught. The on-device reproduction from the
-  assessment was **not** run: no board was attached (`/dev/ttyUSB*` absent). The web
-  adapter (`/ota/status`) and the installer adapter (`Esp8266FirmwareInstaller`) are
-  therefore **unverified** on hardware (constitution Principle VI).
-- **Tested commit**: `442f782` on `feature/ota-install-result-discarded`
+- **Result**: verified. The bug reproduces on the unfixed firmware (`v0.3.0`) and no longer
+  with the fix, both natively and on a lamp. A forced install failure shows up in
+  `/ota/status` with the library's error text, and the changed installer still installs a
+  release. Not run on the lamp: the 503 reply with JSON body (step 6, skipped by the owner;
+  covered natively) and the full OTA cycle with this fix inside (step 8, belongs to the
+  release PR).
+- **Tested commit**: `442f782` (native checks and mutations); firmware flashed from
+  `68e9b10` (docs-only commits on top of `442f782`)
 
 ## Summary
 
-In native tests, an install attempt's outcome and error text now reach `getUpdateStatus()`
-and stay there until the next attempt. All 123 native tests pass, also shuffled, and both
-firmware builds and `actionlint` are clean. No regressions were found. What a lamp actually
-answers on `/ota/status`, and whether the ESP8266 library's error text arrives as expected,
-still needs the on-device check below.
+In native tests, an install attempt's outcome and error text reach `getUpdateStatus()` and
+stay there until the next attempt; all 123 native tests pass, also shuffled, four
+mutations of the fix are caught, and both firmware builds and `actionlint` are clean. On a
+NodeMCU lamp, the unfixed `v0.3.0` showed no trace of install attempts, while the fixed
+debug build reported `none` before any check and `failed` / `"File Not Found (404)"` after
+a forced failure, matching the Serial log, and then installed release `v0.3.1` over the air.
+No regressions were found.
 
 ## Checks Performed
 
 | Check | Command / Action | Result | Notes |
 |-------|------------------|--------|-------|
 | Reproduction, native (post-fix) | `pio test -e native -f test_ota_updater` (L1: `InstallOutcomeTest.IsReportedInStatus/*`) | pass | The assessment's native steps (newer version, installer returns `Failed`, then `getUpdateStatus()`) now report `failed` with the error text. Before the fix these 4 rows plus 14 more failed (recorded in fix.md). |
-| Reproduction, on a lamp | Assessment "On a lamp" steps | not-run | No board attached. Procedure below, for the owner. |
+| Reproduction, on a lamp, before the fix | `curl -i /ota/status` on the lamp's `v0.3.0` | reproduced | 200 with only `current`, `available`, `availableValid`, `updateAvailable`: nothing can show an install attempt. |
+| Reproduction, on a lamp, after the fix | Steps 1-5 below (debug build, forced 404) | pass | `none` before any check; `failed` with `"File Not Found (404)"` after a manual and a periodic check, the same text as on Serial. |
 | New / updated tests | `pio test -e native` | pass | 123 of 123 (105 before the fix, 18 new), exit 0, no `GMOCK WARNING`. |
 | Order independence | `pio test -e native -f test_ota_updater -a "--gtest_shuffle" -a "--gtest_repeat=10"` | pass | 780 of 780, exit 0, no warnings. |
 | Mutation M1: discard the outcome again (the bug) | Scratch worktree of `442f782`; `checkForUpdate()` back to `_firmwareInstaller.install(_firmwareUrl);` | caught | 18 failed: all L1-L5 tests. |
@@ -35,7 +40,10 @@ still needs the on-device check below.
 | Firmware build (debug) | `OTA_CHECK_INTERVAL_MS=60000 pio run -e nodemcuv2-debug` | pass | No warnings. |
 | Workflow lint | `actionlint` | pass | No workflow changes on the branch. |
 | `/ota/status` JSON | Host-side fill of the extracted template (during the fix) | pass, indirect | Valid JSON; worst case 320 of 335 bytes. A copy of the template, not the running adapter. |
-| Board upload, on-device check, OTA cycle | see below | not-run | No board attached. |
+| Board upload | `pio run -e nodemcuv2-debug -t upload --upload-port /dev/ttyUSB1` (twice) | pass | "Hash of data verified." both times. |
+| 503 with JSON body on a lamp (step 6) | cut the router's internet | skipped | Owner decision; covered by native test L4 and mutation M4. |
+| Success path of the changed installer (step 7) | debug build with the real URL, periodic check | pass | Installed release `v0.3.1` (commit `11a8b51`) by itself and rebooted. |
+| Full OTA cycle with this fix inside (step 8) | release PR | not-run | Only possible once a release contains the fix. |
 
 The mutations ran in a temporary git worktree under the session scratchpad; the workspace
 source was not modified, and the worktree was removed afterwards.
@@ -55,63 +63,83 @@ nodemcuv2-release  SUCCESS
 (PlatformIO prints "79 test cases" for the 78 tests of the suite in the mutation runs; the
 exit status is what counts, see CLAUDE.md.)
 
-## On-device check (to be run by the owner)
+## On-device check (2026-12-13)
 
-Not run in this session. Expected results are from the code and the ESP8266 core source;
-record what actually happens.
+Run by Claude from the dev container with the owner's board attached (NodeMCU v2, CH340 on
+`/dev/ttyUSB1`, Wi-Fi from the WiFiManager portal kept in flash; lamp at `192.168.178.43`).
+Serial output was logged by a small pyserial script with timestamps; the board was reset
+through RTS so the boot time is known. The relay was switched by `/off` and `/on` once.
 
-1. **Force a failing install (temporary, never commit).** In `include/ota_config.h`, change
-   `FIRMWARE_URL` to end in `/download/firmware-missing.bin`. The URL can't be overridden by
-   a build flag.
-2. **Flash the debug build:** `OTA_CHECK_INTERVAL_MS=60000 pio run -e nodemcuv2-debug -t upload`,
-   then `pio device monitor --baud 115200`. Its version `debugBuild` isn't a release, so any
-   valid release counts as an update.
-3. **Before any check:** within the first minute, `curl -i http://<lamp-ip>/ota/status`.
-   Expected: `HTTP/1.1 200`, `Content-Type: application/json`, `"updateAvailable": true`,
-   `"lastInstall": { "result": "none", "error": null }`.
-4. **Failed install:** `curl -i -X POST http://<lamp-ip>/ota/check-now` (202), wait for
-   the Serial line `Update failed: ...`, then `curl -i http://<lamp-ip>/ota/status`.
-   Expected: 200 with `"result": "failed"` and the same text as on Serial in `"error"`,
-   probably `"File Not Found (404)"` (GitHub redirects the missing asset to a 404). The
-   lamp keeps working (`/on`, `/off`).
-5. **Repeated attempts:** wait for the periodic check (60 s). A debug build treats every
-   valid release as an update, so that check attempts and fails again; `lastInstall` shows
-   the same failure. This is **not** a D2 check (a check that installs nothing can't be
-   produced with a debug build); D2 is covered by the native test
-   `OnlyTheNextInstallAttemptReplacesTheOutcome` and mutation M2 only.
-6. **503 with JSON (D4), optional:** cut the router's internet uplink (Wi-Fi stays up), then
-   `curl -i http://<lamp-ip>/ota/status`. Expected: `HTTP/1.1 503`, JSON body with
-   `"available": null`, `"availableValid": false` and `lastInstall` still `failed`.
-7. **Success path of the changed installer:** undo the edit from step 1 (by hand, so the
-   file's other line endings stay as they are), flash the debug build again and wait for
-   the periodic check. Expected: the lamp installs the latest release (`v0.3.1`), reboots
-   (the relay switches off) and `/ota/version` answers `0.3.1`. This proves the changed
-   installer adapter still installs; the lamp then runs the release *without* this fix.
-8. **Full OTA cycle N to N+1 with this fix inside** can only happen once a release
-   contains it. Record it on the release PR (the Safety section requires an on-device check
-   there).
+0. **Before the fix, on the lamp's existing firmware** (`/build/info`: `0.3.0`, commit
+   `4ae3077`): `GET /ota/status` → `200`,
+   `{"current": "0.3.0", "available": "0.3.1", "availableValid": true, "updateAvailable": true}`.
+   No field for an install attempt: the original symptom.
+1. **Forced failure:** `FIRMWARE_URL` in `include/ota_config.h` temporarily changed to end
+   in `/download/firmware-missing.bin` (one line, CRLF endings kept, original saved and
+   restored byte for byte afterwards; never committed).
+2. **Flashed** the debug build (`OTA_CHECK_INTERVAL_MS=120000`): "Hash of data verified."
+   A first run already logged `Update failed: File Not Found (404)` at each periodic check
+   (01:06:05, 01:08:03, 01:10:02), but its status query came too late for step 3, so the
+   board was reset and steps 3-5 repeated.
+3. **Before any check** (boot 01:10:26, query 01:10:26): `HTTP/1.1 200 OK`,
+   `Content-Type: application/json`:
+   ```json
+   {"current": "debugBuild", "available": "0.3.1", "availableValid": true,
+    "updateAvailable": true, "lastInstall": {"result": "none", "error": null}}
+   ```
+4. **Manual check:** `POST /ota/check-now` at 01:10:40 → `202 Accepted`,
+   "Manual OTA update check started". Serial at 01:10:49:
+   `Update failed: File Not Found (404)`. `GET /ota/status` (answered at 01:10:52, after
+   the install attempt finished) → `200`:
+   ```json
+   {"current": "debugBuild", "available": "0.3.1", "availableValid": true,
+    "updateAvailable": true, "lastInstall": {"result": "failed", "error": "File Not Found (404)"}}
+   ```
+   The error text matches Serial and the ESP8266 core source. `/off` → "LIGHTS OFF",
+   `/on` → "LIGHTS ON": the lamp keeps working after a failed install.
+5. **Periodic check** (2 min after boot): Serial at 01:12:31
+   `Update failed: File Not Found (404)`; `GET /ota/status` at 01:12:32 → `200`, same
+   `lastInstall` (`failed`, `"File Not Found (404)"`). As noted before, a debug build
+   attempts an install at every check, so this is not a D2 check; D2 stays covered by the
+   native test `OnlyTheNextInstallAttemptReplacesTheOutcome` and mutation M2.
+6. **503 with JSON body:** skipped (owner decision). Covered by native test L4 and
+   mutation M4; the adapter's 503 branch is unverified on hardware.
+7. **Success path:** `ota_config.h` restored (`cmp` identical to the saved original), debug
+   build flashed again (`OTA_CHECK_INTERVAL_MS=60000`, hash verified), reset at 01:16:14,
+   boot 01:16:17. The periodic check downloaded and installed the release: reboot at
+   01:17:45 (`rst cause:2`), image copy by the bootloader (`@cp:B0`), Wi-Fi back at
+   01:17:57. Afterwards `GET /ota/version` → `0.3.1`; `GET /build/info` →
+   `{"firmwareVersion": "0.3.1", "gitCommitHash": "11a8b51", "buildTimestamp": "2026-12-12T22:12:01"}`,
+   matching tag `v0.3.1` (commit `11a8b51`). `/ota/status` → `200` without `lastInstall`,
+   as expected for a release without the fix. The Serial line "Update OK - rebooting..."
+   didn't appear: the ESP8266 library reboots inside `update()` before returning (as
+   stated in the assessment), so the adapter never sees `Succeeded`.
+8. **Full OTA cycle N to N+1 with this fix inside:** not run; record it on the release PR.
 
-Record per step: date, command, HTTP status line and body, Serial excerpt.
+The lamp is left running release `v0.3.1` from GitHub (without this fix), with its Wi-Fi
+settings unchanged.
 
 ## Residual Risks
 
-- **Adapters unverified on hardware:** the `/ota/status` JSON layout, the 503 body, the
-  `MAX_CURRENT_LENGTH` guard and the installer's error mapping are not covered by native
-  tests (G5). The actual library texts are assumed from the core source (3.1.2), not
-  observed.
-- **`succeeded` and `noUpdate` are not observable on a lamp** as things stand: success
-  reboots before the status can be read, and GitHub doesn't answer 304. Both are covered by
-  native tests only.
+- **503 branch of `/ota/status` unverified on hardware** (step 6 skipped). The core part
+  (outcome kept when the live query fails) is covered natively; the adapter's 503 status
+  with the JSON body was only checked on a host-side copy of the template.
+- **`MAX_CURRENT_LENGTH` guard (500 reply)** not exercised on a lamp; real versions are far
+  shorter.
+- **`succeeded` and `noUpdate` are not observable on a lamp:** success reboots inside the
+  library (seen in step 7), and GitHub doesn't answer 304. Both are covered by native tests
+  only. Other failure texts (for example "Not Enough space") were not produced on a lamp.
+- **D2 on a lamp:** not demonstrable with a debug build; native test and mutation only.
 - **RAM only:** the outcome is lost on every reboot; a lamp switched off nightly may never
   show anything (G4, in `feature_backlog/ota_check_observability.md`).
-- **OTA reach:** once merged into `main`, every lamp installs this firmware unattended;
-  the success path of the changed installer is only shown by step 7 above, and the full
-  cycle only by the next release.
+- **OTA reach:** once merged into `main`, every lamp installs this firmware unattended. The
+  changed installer installed a release in step 7, but the full cycle with this fix inside
+  is only shown by the release (step 8).
 
 ## Recommendation
 
-Hold the bug open until the on-device check above is recorded here, at least steps 1-5
-and 7. If they match the expectations, mark this report **verified** and open the PR into
-`develop` (draft earlier for CI feedback is fine). If the error text or the reply
-differs, record it and rerun `/speckit-bug-assess` with that evidence. The native evidence
-alone (red-first record, 123 green, four mutations caught) supports opening a draft PR now.
+The bug can be closed once PR #61 is merged and released: the symptom reproduced on the
+unfixed firmware and is gone with the fix, natively and on a lamp, and the install path
+still works. Mark the PR ready for review. On the release PR into `main`, record the full
+OTA cycle with this fix inside (step 8) and, ideally, one `/ota/status` from a lamp running
+the release.
