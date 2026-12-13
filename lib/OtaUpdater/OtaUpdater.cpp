@@ -80,7 +80,7 @@ EventAge OtaUpdater::ageOf(bool happened, uint64_t atMs) const
     return age;
 }
 
-void OtaUpdater::checkForUpdateIfDue()
+void OtaUpdater::tick()
 {
     refreshUptime();
 

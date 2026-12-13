@@ -177,8 +177,8 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 **Independent Test**: Reset the lamp and note when Wi-Fi comes up in the serial log. The first check must follow within 10 s, without any manual trigger.
 
-- [ ] T023 [US2] After PR 1 is merged, create `feature/002-ota-check-schedule` from the current `develop` (CLAUDE.md branching rules).
-- [ ] T024 [US2] Rename `checkForUpdateIfDue()` to `tick()` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`, `src/main.cpp` and `test/test_ota_updater/test_ota_updater.cpp`. Make `checkForUpdate()` private, and let the tests that called it use `checkForUpdateNow()`, which does the same today. No behavior change. Commit as `refactor:`.
+- [X] T023 [US2] After PR 1 is merged, create `feature/002-ota-check-schedule` from the current `develop` (CLAUDE.md branching rules).
+- [X] T024 [US2] Rename `checkForUpdateIfDue()` to `tick()` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`, `src/main.cpp` and `test/test_ota_updater/test_ota_updater.cpp`. Make `checkForUpdate()` private, and let the tests that called it use `checkForUpdateNow()`, which does the same today. No behavior change. Commit as `refactor:`.
 - [ ] T025 [US2] Tests in `test/test_ota_updater/test_ota_updater.cpp` for the first check (`data-model.md` Schedule.firstCheckDone):
   - the first `tick()` after construction checks at once, with the clock at 0, at an arbitrary value, or just before a wrap;
   - a second `tick()` right after it doesn't check;

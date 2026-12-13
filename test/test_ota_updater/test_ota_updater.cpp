@@ -69,7 +69,7 @@ void PrintTo(CheckResult result, std::ostream *os)
 // linkage, and GCC warns (-Wsubobject-linkage) if its type has internal linkage.
 namespace ota_cases
 {
-    // ---- Version decision: does checkForUpdate() install? ------------------
+    // ---- Version decision: does a check install? ------------------
 
     struct DecisionCase
     {
@@ -312,7 +312,7 @@ TEST_P(UpdateDecisionTest, InstallsOnlyForNewerRelease)
         EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
     }
 
-    updater.checkForUpdate();
+    updater.checkForUpdateNow();
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -372,7 +372,7 @@ TEST_P(RunningVersionTest, NonReleaseFirmwareIsReplacedOnlyByValidRelease)
         EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
     }
 
-    updater.checkForUpdate();
+    updater.checkForUpdateNow();
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -450,7 +450,7 @@ TEST_P(PeriodicCheckDueTest, RunsOnlyAfterInterval)
     }
     EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
-    updater.checkForUpdateIfDue();
+    updater.tick();
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -476,7 +476,7 @@ TEST_P(ElapsedSinceLastCheckTest, RunsOnlyAfterIntervalSinceLastCheck)
     // Establish the last periodic check (due: more than 100 ms after 0).
     clock.currentMs = c.lastCheckMs;
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
-    updater.checkForUpdateIfDue();
+    updater.tick();
     Mock::VerifyAndClearExpectations(&versionSource);
 
     clock.currentMs = c.nowMs;
@@ -490,7 +490,7 @@ TEST_P(ElapsedSinceLastCheckTest, RunsOnlyAfterIntervalSinceLastCheck)
     }
     EXPECT_CALL(firmwareInstaller, install(_)).Times(0);
 
-    updater.checkForUpdateIfDue();
+    updater.tick();
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -525,21 +525,21 @@ TEST_F(OtaUpdaterTest, PeriodicCheckPreservesRolloverSafeElapsedTime)
     // now - _lastCheckMs (still 0) is far beyond the interval: fetch.
     clock.currentMs = timeNearRollover;
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
-    updater.checkForUpdateIfDue();
+    updater.tick();
     Mock::VerifyAndClearExpectations(&versionSource);
 
     // The clock has wrapped. Only 31 ms have elapsed since timeNearRollover,
     // although _lastCheckMs is a huge number: no check yet. With no
     // expectation set, the StrictMock fails on any fetch.
     clock.currentMs = 20;
-    updater.checkForUpdateIfDue();
+    updater.tick();
     Mock::VerifyAndClearExpectations(&versionSource);
 
     // 100 ms after the wrap, (100 - (UINT32_MAX - 10)) mod 2^32 = 111 ms have
     // elapsed, which exceeds the interval: the second check runs.
     clock.currentMs = 100;
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
-    updater.checkForUpdateIfDue();
+    updater.tick();
 }
 
 // O12: whatever the installer reports, the update decision was already made:
@@ -550,7 +550,7 @@ TEST_P(InstallerResultTest, IsNotConfusedWithVersionDecision)
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.4"));
     EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL))).WillOnce(InstallReturns(GetParam()));
 
-    updater.checkForUpdate();
+    updater.checkForUpdateNow();
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -568,7 +568,7 @@ TEST_F(OtaUpdaterTest, ManualCheckDoesNotResetPeriodicCheckTimer)
     // Establish the periodic check timestamp at 101 ms.
     clock.currentMs = 101;
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
-    updater.checkForUpdateIfDue();
+    updater.tick();
     Mock::VerifyAndClearExpectations(&versionSource);
 
     // A manual check fetches immediately, but must not update the periodic
@@ -580,15 +580,15 @@ TEST_F(OtaUpdaterTest, ManualCheckDoesNotResetPeriodicCheckTimer)
 
     // Exactly 100 ms after the periodic check at 101 ms: not due (strict '>').
     // With no expectation set, the StrictMock fails on any fetch. (The Unity
-    // original set the clock here but never called checkForUpdateIfDue().)
+    // original set the clock here but never called tick().)
     clock.currentMs = 201;
-    updater.checkForUpdateIfDue();
+    updater.tick();
     Mock::VerifyAndClearExpectations(&versionSource);
 
     // 101 ms after the periodic check at 101 ms: the next periodic check runs.
     clock.currentMs = 202;
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
-    updater.checkForUpdateIfDue();
+    updater.tick();
 }
 
 // ---- Last install attempt (bug ota-install-result-discarded) ----------------
@@ -637,7 +637,7 @@ TEST_F(OtaUpdaterTest, PeriodicCheckRecordsInstallOutcome)
     EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
         .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "Not Enough space"));
 
-    updater.checkForUpdateIfDue();
+    updater.tick();
     const OtaStatus status = updater.getUpdateStatus();
 
     EXPECT_EQ(LastInstallResult::Failed, status.lastInstall.result);
@@ -748,7 +748,7 @@ namespace check_cases
 
     struct CheckOutcomeCase
     {
-        bool automatic; // checkForUpdateIfDue() if true, else checkForUpdateNow()
+        bool automatic; // tick() if true, else checkForUpdateNow()
         Outcome outcome;
         CheckResult expectedResult;
         LastInstallResult expectedInstall;
@@ -785,7 +785,7 @@ namespace
             if (automatic)
             {
                 clock.currentMs += CHECK_INTERVAL_MS + 1;
-                updater.checkForUpdateIfDue();
+                updater.tick();
             }
             else
             {
@@ -1017,7 +1017,7 @@ TEST_F(LastCheckTest, InstallAgeBeyondTheClockRange)
     for (int step = 0; step < 3; ++step)
     {
         clock.currentMs += STEP_MS;
-        updater.checkForUpdateIfDue();
+        updater.tick();
     }
     const OtaStatus status = queryStatus();
 

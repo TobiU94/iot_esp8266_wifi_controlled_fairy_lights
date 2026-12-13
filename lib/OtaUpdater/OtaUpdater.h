@@ -94,14 +94,18 @@ public:
         IClock &clock,
         uint32_t checkIntervalMs);
 
-    void checkForUpdate(); // called periodically from the loop
-    void checkForUpdateIfDue();
+    // Called on every pass of the loop: runs an automatic check when one is due.
+    void tick();
+    // Runs a check at once (POST /ota/check-now); doesn't move the automatic schedule.
     void checkForUpdateNow();
 
     const char *getCurrentFirmwareVersion() const;
     OtaStatus getUpdateStatus();
 
 private:
+    // One update check: fetch version.txt, record the outcome, install an update.
+    void checkForUpdate();
+
     bool fetchAvailableVersion(std::string &availableVersion);
 
     // True if `availableVersion` (from version.txt) is a release version that

@@ -83,5 +83,5 @@ void loop()
     mdns.update(); // required to keep mdns responsive
 
     // Check for OTA updated periodically
-    otaUpdater.checkForUpdateIfDue();
+    otaUpdater.tick();
 }
