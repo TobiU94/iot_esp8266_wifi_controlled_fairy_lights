@@ -215,6 +215,7 @@ namespace
 {
     const char *FIRMWARE_URL = "https://example.test/firmware.bin";
     constexpr uint32_t CHECK_INTERVAL_MS = 100;
+    constexpr uint32_t RETRY_BASE_MS = 60000; // the release default; capped by the 100 ms interval
 
     // Every test gets fresh doubles and a fresh updater. The StrictMocks turn
     // any call a test did not expect (for example an install) into a failure.
@@ -232,7 +233,8 @@ namespace
             versionSource,
             firmwareInstaller,
             clock,
-            CHECK_INTERVAL_MS};
+            CHECK_INTERVAL_MS,
+            RETRY_BASE_MS};
     };
 
     // Names each parameterized case after its row's `name` field, so a

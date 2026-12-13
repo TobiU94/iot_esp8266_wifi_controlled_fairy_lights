@@ -92,7 +92,8 @@ public:
         IVersionSource &versionSource,
         IFirmwareInstaller &firmwareInstaller,
         IClock &clock,
-        uint32_t checkIntervalMs);
+        uint32_t checkIntervalMs,
+        uint32_t retryBaseMs);
 
     // Called on every pass of the loop: runs an automatic check when one is due.
     void tick();
@@ -131,6 +132,7 @@ private:
     IClock &_clock;
 
     uint32_t _checkIntervalMs;
+    uint32_t _retryBaseMs; // first retry wait after a failed automatic check
 
     // Automatic schedule (data-model.md, Schedule). 32-bit wrap-safe: the
     // waits are at most the interval. Manual checks change none of these.

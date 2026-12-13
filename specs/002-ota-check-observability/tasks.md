@@ -206,11 +206,11 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 **Independent Test**: Block the update server and let an automatic check fail. Expected: `nextCheckInSeconds` is about 60, then about 120 after the next failure. Unblock: the next retry succeeds, and `nextCheckInSeconds` returns to the regular interval.
 
-- [ ] T028 [P] [US3] Add an optional `OTA_RETRY_BASE_MS` (default 60000) and `OtaConfig::RETRY_BASE_MS` in `include/ota_config.h`.
+- [X] T028 [P] [US3] Add an optional `OTA_RETRY_BASE_MS` (default 60000) and `OtaConfig::RETRY_BASE_MS` in `include/ota_config.h`.
   - An empty value from an unset environment variable must fall back to the default: `#if !defined(OTA_RETRY_BASE_MS) || (OTA_RETRY_BASE_MS + 0) == 0`.
   - In `platformio.ini`, pass `-D OTA_RETRY_BASE_MS=${sysenv.OTA_RETRY_BASE_MS}` in `nodemcuv2-debug` only.
   - Check that the debug build succeeds both with and without the variable set.
-- [ ] T029 [US3] Add a `retryBaseMs` constructor parameter to `OtaUpdater` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`, stored but not used yet. Pass `OtaConfig::RETRY_BASE_MS` from `src/main.cpp`, and 60000 from the test fixtures in `test/test_ota_updater/test_ota_updater.cpp`.
+- [X] T029 [US3] Add a `retryBaseMs` constructor parameter to `OtaUpdater` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`, stored but not used yet. Pass `OtaConfig::RETRY_BASE_MS` from `src/main.cpp`, and 60000 from the test fixtures in `test/test_ota_updater/test_ota_updater.cpp`.
 - [ ] T030 [US3] Backoff tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` Schedule.waitMs; FR-013, FR-017, SC-005):
   - With a 24 h interval and a 60 s base, consecutive automatic failures wait 1, 2, 4 … 1024 min, then 24 h from the 12th failure on.
   - With a 5 min interval and a 10 s base, the cap is reached earlier.

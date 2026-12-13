@@ -28,7 +28,8 @@ OtaUpdater otaUpdater(buildInfo,
                       versionSource,
                       firmwareInstaller,
                       systemClock,
-                      OtaConfig::CHECK_INTERVAL_MS);
+                      OtaConfig::CHECK_INTERVAL_MS,
+                      OtaConfig::RETRY_BASE_MS);
 
 Esp8266Hal hal;
 RelayController relay(hal, D1);

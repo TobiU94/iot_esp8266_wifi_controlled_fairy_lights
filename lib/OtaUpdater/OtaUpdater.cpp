@@ -43,13 +43,15 @@ OtaUpdater::OtaUpdater(
     IVersionSource &versionSource,
     IFirmwareInstaller &firmwareInstaller,
     IClock &clock,
-    uint32_t checkIntervalMs)
+    uint32_t checkIntervalMs,
+    uint32_t retryBaseMs)
     : _buildInfo(buildInfo),
       _firmwareUrl(firmwareUrl),
       _versionSource(versionSource),
       _firmwareInstaller(firmwareInstaller),
       _clock(clock),
       _checkIntervalMs(checkIntervalMs),
+      _retryBaseMs(retryBaseMs),
       _lastSeenMs(clock.millis()) {};
 
 void OtaUpdater::refreshUptime()
