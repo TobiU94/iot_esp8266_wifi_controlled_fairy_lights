@@ -165,7 +165,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - Restore `include/ota_config.h` byte for byte; `git diff --ignore-cr-at-eol` must be empty.
   - This verifies the T005 and T006 adapter changes: the reason is visible in the status, and the three lookup durations of step 11 are recorded.
   - If a measured duration exceeds the limit in plan.md, stop and report it before opening the PR: the plan's limit is then wrong.
-- [ ] T022 [US1] Push `feature/002-ota-check-observability` with an explicit refspec and open PR 1 into `develop`. Include the spec documents, and record the evidence and what was not run: no OTA update was run, because the install path is unchanged.
+- [X] T022 [US1] Push `feature/002-ota-check-observability` with an explicit refspec and open PR 1 into `develop`. Include the spec documents, and record the evidence and what was not run: no OTA update was run, because the install path is unchanged.
 
 **Checkpoint**: US1 part A works on its own. MVP: the owner can see whether checks are healthy.
 
