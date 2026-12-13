@@ -1,15 +1,16 @@
 # Bug Verification: OtaUpdater throws away the result of a firmware install
 
 - **Slug**: ota-install-result-discarded
-- **Tested**: 2026-12-12 (native), 2026-12-13 (on a lamp)
+- **Tested**: 2026-12-12 (native), 2026-12-13 (on a lamp; release `v0.4.0` on a lamp)
 - **Assessment**: ./assessment.md
 - **Fix**: ./fix.md
 - **Result**: verified. The bug reproduces on the unfixed firmware (`v0.3.0`) and no longer
   with the fix, both natively and on a lamp. A forced install failure shows up in
   `/ota/status` with the library's error text, and the changed installer still installs a
-  release. Not run on the lamp: the 503 reply with JSON body (step 6, skipped by the owner;
-  covered natively) and the full OTA cycle with this fix inside (step 8, belongs to the
-  release PR).
+  release. After the release, a lamp updated by OTA from `v0.3.1` to `v0.4.0`, the release
+  build with this fix inside, and reports `lastInstall` correctly (step 8). Not run on the
+  lamp: the 503 reply with JSON body (step 6, skipped by the owner; covered natively).
+- **Status**: closed. Released in `v0.4.0` (release PR #62, merge commit `84376f0`).
 - **Tested commit**: `442f782` (native checks and mutations); firmware flashed from
   `68e9b10` (docs-only commits on top of `442f782`)
 
@@ -43,7 +44,7 @@ No regressions were found.
 | Board upload | `pio run -e nodemcuv2-debug -t upload --upload-port /dev/ttyUSB1` (twice) | pass | "Hash of data verified." both times. |
 | 503 with JSON body on a lamp (step 6) | cut the router's internet | skipped | Owner decision; covered by native test L4 and mutation M4. |
 | Success path of the changed installer (step 7) | debug build with the real URL, periodic check | pass | Installed release `v0.3.1` (commit `11a8b51`) by itself and rebooted. |
-| Full OTA cycle with this fix inside (step 8) | release PR | not-run | Only possible once a release contains the fix. |
+| Full OTA cycle with this fix inside (step 8) | lamp on `v0.3.1` updates to release `v0.4.0` | pass | `/build/info`: `0.4.0`, `84376f0`, built `2026-12-13T01:29:21`; `/ota/status`: `200`, `updateAvailable: false`, `lastInstall` `none`. |
 
 The mutations ran in a temporary git worktree under the session scratchpad; the workspace
 source was not modified, and the worktree was removed afterwards.
@@ -114,10 +115,36 @@ through RTS so the boot time is known. The relay was switched by `/off` and `/on
    as expected for a release without the fix. The Serial line "Update OK - rebooting..."
    didn't appear: the ESP8266 library reboots inside `update()` before returning (as
    stated in the assessment), so the adapter never sees `Succeeded`.
-8. **Full OTA cycle N to N+1 with this fix inside:** not run; record it on the release PR.
+8. **Full OTA cycle N to N+1 with this fix inside** (after release PR #62): see "Release
+   check (2026-12-13)" below.
 
-The lamp is left running release `v0.3.1` from GitHub (without this fix), with its Wi-Fi
-settings unchanged.
+## Release check (2026-12-13)
+
+- **Release run** [49051324325](https://github.com/TobiU94/iot_esp8266_wifi_controlled_fairy_lights/actions/runs/49051324325)
+  (push to `main`, merge commit `84376f0` of #62): "Calculated Version: 0.4.0" at
+  01:29:21; `OK: release version 0.4.0`, `OK: tag v0.4.0 is unused`,
+  `OK: ... firmware.bin contains version 0.4.0`,
+  `OK: version.txt and tag v0.4.0 match version 0.4.0`. Release `v0.4.0` published at
+  01:30:14 with `firmware.bin` and `version.txt`.
+- **Published assets** (downloaded with `gh release download v0.4.0`): `version.txt` is
+  exactly `0.4.0\n`; `firmware.bin` contains the string `0.4.0`.
+- **Lamp update:** the lamp that ran `v0.3.1` (step 7) installed `v0.4.0` over the air.
+  The owner triggered it with `POST /ota/check-now` (outside this session), so this
+  release was installed through the manual path; the periodic 24 h check was not waited
+  for. The periodic path installed a release in step 7 (debug build, 60 s interval).
+- **Lamp after the update** (the owner's browser, and `curl` from the dev container at
+  01:39:18):
+  - `GET /build/info` → `{"firmwareVersion": "0.4.0", "gitCommitHash": "84376f0", "buildTimestamp": "2026-12-13T01:29:21"}`:
+    the CI release build (commit and the second of the version calculation match the
+    run).
+  - `GET /ota/status` → `HTTP/1.1 200 OK`,
+    `{"current": "0.4.0", "available": "0.4.0", "availableValid": true, "updateAvailable": false, "lastInstall": {"result": "none", "error": null}}`.
+    No further install is attempted, and the restart after the successful install reset
+    `lastInstall` to `none`, as documented.
+- **Not checked after the update:** switching the relay (`/on`, `/off`); the release
+  didn't change relay code.
+
+The lamp is left running release `v0.4.0`, with its Wi-Fi settings unchanged.
 
 ## Residual Risks
 
@@ -132,14 +159,14 @@ settings unchanged.
 - **D2 on a lamp:** not demonstrable with a debug build; native test and mutation only.
 - **RAM only:** the outcome is lost on every reboot; a lamp switched off nightly may never
   show anything (G4, in `feature_backlog/ota_check_observability.md`).
-- **OTA reach:** once merged into `main`, every lamp installs this firmware unattended. The
-  changed installer installed a release in step 7, but the full cycle with this fix inside
-  is only shown by the release (step 8).
+- **OTA reach:** every lamp installs `v0.4.0` unattended. One lamp was observed updating
+  and running it (step 8); other lamps were not watched.
 
 ## Recommendation
 
-The bug can be closed once PR #61 is merged and released: the symptom reproduced on the
-unfixed firmware and is gone with the fix, natively and on a lamp, and the install path
-still works. Mark the PR ready for review. On the release PR into `main`, record the full
-OTA cycle with this fix inside (step 8) and, ideally, one `/ota/status` from a lamp running
-the release.
+Close the bug: verified natively, on a lamp, and with the published release `v0.4.0`
+updating a lamp over the air. Remaining gaps (503 body on hardware, `succeeded` and
+`noUpdate` not observable on a lamp) are recorded above and covered by native tests.
+Follow-ups live elsewhere: the last check and first-check timing (D3, G4) in
+`feature_backlog/ota_check_observability.md`, and signed images (C3) as the next OTA
+safety step.
