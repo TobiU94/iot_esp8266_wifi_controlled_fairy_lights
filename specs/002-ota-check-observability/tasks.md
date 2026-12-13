@@ -86,7 +86,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
   Keep the serial messages. Check: `pio run -e nodemcuv2-release` succeeds. This adapter is unverified until the PR 1 on-device check.
 - [X] T006 Bound and log the lookup in `lib/Esp8266Ota/Esp8266VersionSource.cpp` (plan Constraints "Blocking limit", research R11):
-  - Add `OtaConfig::HTTP_TIMEOUT_MS = 5000` in `include/ota_config.h`, and call `http.setTimeout(OtaConfig::HTTP_TIMEOUT_MS)` before `GET()`.
+  - Add `OtaConfig::HTTP_TIMEOUT_MS = 5000` in `include/ota_config.h`, and call `http.setTimeout(OtaConfig::HTTP_TIMEOUT_MS)` before `GET()`. (Found in T021: it bounds the HTTP waits only; connect and TLS keep the library's 15 s. Owner accepted the corrected limit, research R11.)
   - Log `Fetching version.txt` at the start, and at the end `version.txt: ok after <n> ms` or `version.txt: failed (<reason>) after <n> ms`, measured with `millis()`. Quickstart steps 1 and 11 read these lines.
   - Check: `pio run -e nodemcuv2-release` succeeds.
 
@@ -160,7 +160,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 ### Evidence and PR 1
 
 - [X] T020 [US1] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`. Note the test count, and the flash and RAM change against T001 (Principles III, VIII).
-- [ ] T021 [US1] Debug build with a temporary `firmware-missing.bin` URL in `include/ota_config.h`, then [quickstart.md](quickstart.md) §2 steps 1, 2, 4 and 11.
+- [X] T021 [US1] Debug build with a temporary `firmware-missing.bin` URL in `include/ota_config.h`, then [quickstart.md](quickstart.md) §2 steps 1, 2, 4 and 11.
   - In this PR the first automatic check still comes one interval after start, so trigger the checks with `/ota/check-now`.
   - Restore `include/ota_config.h` byte for byte; `git diff --ignore-cr-at-eol` must be empty.
   - This verifies the T005 and T006 adapter changes: the reason is visible in the status, and the three lookup durations of step 11 are recorded.

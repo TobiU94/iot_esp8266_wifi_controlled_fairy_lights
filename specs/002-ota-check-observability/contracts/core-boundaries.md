@@ -26,8 +26,9 @@ public:
 
 Adapter `Esp8266VersionSource`: `error` is `HTTPClient::errorToString(code)` for
 negative codes, else `"HTTP <code>"` for a non-200 answer. It sets
-`http.setTimeout(OtaConfig::HTTP_TIMEOUT_MS)` (5000) explicitly, so one lookup blocks for
-at most about 60 s in the worst case (research R11).
+`http.setTimeout(OtaConfig::HTTP_TIMEOUT_MS)` (5000) explicitly for the HTTP waits;
+connect and TLS handshake keep the library's fixed 15 s, so one lookup blocks for at most
+about 100 s in the worst case (research R11).
 
 ## New: `IWallClock` (research R4, R5)
 

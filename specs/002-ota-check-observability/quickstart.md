@@ -46,7 +46,7 @@ then fail harmlessly with a 404. Restore the file afterwards, byte-identical.
 | 8 | `/on`, two automatic checks | First postpones, second installs anyway (fallback, FR-023) |
 | 9 | `/on`, `/ota/check-now` | Installs at once; `nextCheckInSeconds` not reset (FR-015, FR-025) |
 | 10 | Time `/on` and `/off` (`curl -w '%{time_total}'`) with NTP reachable; then block NTP only (or start without internet) and time them again; query status | `/on` and `/off` answer within 1 s both ways; `at` fields `null` while blocked; checks on schedule (SC-007) |
-| 11 | Time a version lookup from the serial log (`Fetching version.txt` to the check's result): normal; router without internet; update server not answering (e.g. a firewall rule that drops traffic to GitHub) | Each within the limit in [plan.md](plan.md) (≤ ~60 s), normally 2–4 s; record the three values in the PR (Principle VIII) |
+| 11 | Time a version lookup from the serial log (`Fetching version.txt` to the check's result): normal; router without internet; update server not answering (e.g. a firewall rule that drops traffic to GitHub) | Each within the limit in [plan.md](plan.md) (≤ ~100 s); measured in PR 1: 3.1–3.8 s normal, < 0.1 s unresolvable name, 15.0 s silent server; record the three values in the PR (Principle VIII) |
 
 Then restore `include/ota_config.h`, rebuild, and confirm `git diff --ignore-cr-at-eol` shows
 no change to it.

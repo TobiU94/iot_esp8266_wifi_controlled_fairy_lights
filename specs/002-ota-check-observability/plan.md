@@ -57,12 +57,13 @@ doubles and fake clocks; on-device check per [quickstart.md](quickstart.md)
 
 - No new kind of blocking in `loop()`: checks and installs block as today (FR-020).
 - **Blocking limit (Principle VIII)**: one version lookup blocks `loop()` for at most
-  about 60 s in the worst case (two hosts because of GitHub's redirect, each with DNS
-  ≤ 10 s plus four network waits ≤ 5 s with an explicit `http.setTimeout(5000)`),
-  typically 2–4 s. Measured values are recorded in PR 1. An install blocks until the
-  restart or the failure, as today, with each stall ≤ 8 s; its duration is measured in
-  the full OTA check. Details: research R11. Freeing checks from blocking stays
-  finding C5.
+  about 100 s in the worst case (two hosts because of GitHub's redirect, each with DNS
+  ≤ 10 s, connect and TLS handshake ≤ 15 s each, fixed in the ESP8266 TLS client, and
+  response and body ≤ 5 s each with the explicit `http.setTimeout(5000)`). Measured in
+  PR 1: 3.1–3.8 s normally, under 0.1 s without name resolution, 15.0 s for a server
+  that never answers. An install blocks until the restart or the failure, as today,
+  with each stall ≤ 8 s; measured about 27 s. Details: research R11. Freeing checks
+  from blocking stays finding C5.
 - Overflow-safe interval arithmetic.
 - No Arduino `String` in core logic.
 - The status buffer, about 640 bytes, is `static`; RAM use is reported with the image size in each PR.
@@ -95,7 +96,7 @@ settled them.
 
 | Adapter | Change | Verification |
 |---|---|---|
-| `Esp8266VersionSource` | Returns `VersionFetch` with an error reason; explicit 5 s network timeout | Not natively testable (HTTPClient). On-device: quickstart steps 4–5 (reason visible in `/ota/status`) and step 11 (lookup duration). Unverified until then. |
+| `Esp8266VersionSource` | Returns `VersionFetch` with an error reason; explicit 5 s HTTP timeout (connect and TLS stay at the library's 15 s) | Not natively testable (HTTPClient). On-device: quickstart steps 4–5 (reason visible in `/ota/status`) and step 11 (lookup duration). Unverified until then. |
 | `Esp8266WallClock` | New: `configTime`, `time(nullptr)` | Not natively testable (lwIP SNTP). On-device: quickstart steps 3 and 10. Plausibility and formatting are core logic and natively tested. |
 | `RelayController` as `ILightState` (`lib/Hal/ILightState.h`) | `lightsOn()` returns the commanded state | Native test in `test_relay_controller` with the HAL mock. |
 | `LightWebServer` | Status JSON gains fields | The JSON is built by the pure `OtaStatusJson` formatter, natively tested, with the buffer size pinned by a test of the largest reply. The handler only sends it with the status code. On-device: quickstart steps 1–2. |
@@ -115,7 +116,7 @@ PR 1: Observable checks ──> PR 2: New schedule ──> PR 3: Lights-aware in
 ### PR 1: Observable checks (User Story 1, without real time)
 
 - `IVersionSource` → `VersionFetch` (contract, mock, adapter). The adapter sets an
-  explicit 5 s network timeout; the lookup duration is measured (quickstart step 11).
+  explicit 5 s HTTP timeout; the lookup duration is measured (quickstart step 11).
 - `CheckRecord`: outcome, sanitized reason, consecutive failures. Manual and automatic
   checks both record; the status lookup doesn't (FR-005).
 - 64-bit uptime in the core; `agoSeconds` for `lastCheck` and `lastInstall`.

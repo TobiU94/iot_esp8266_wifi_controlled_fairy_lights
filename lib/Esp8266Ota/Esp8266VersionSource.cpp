@@ -109,7 +109,7 @@ VersionFetch Esp8266VersionSource::fetchOnce()
 
     HTTPClient http;
     http.begin(client, _versionUrl);
-    http.setTimeout(_timeoutMs); // explicit, not the library default
+    http.setTimeout(_timeoutMs); // explicit HTTP waits; connect/TLS keep the TLS client's 15 s
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     http.setRedirectLimit(3);
 

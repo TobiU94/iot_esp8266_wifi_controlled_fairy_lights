@@ -161,15 +161,29 @@ R12).
   version lookup is made explicit and written down (Principle VIII, owner decision in the
   consistency analysis):
   - `Esp8266VersionSource` sets `http.setTimeout(5000)` explicitly (today's library
-    default, now independent of it); `OtaConfig::HTTP_TIMEOUT_MS` holds the value.
+    default, now independent of it); `OtaConfig::HTTP_TIMEOUT_MS` holds the value. It
+    bounds the HTTP client's own waits for the response header and body.
+  - It does **not** bound the connection itself. `HTTPClient` passes the timeout to the
+    `WiFiClientSecure` wrapper (`Stream::setTimeout`, not virtual), but the BearSSL
+    context that connects and runs the handshake keeps its own fixed 15 s
+    (`WiFiClientSecureCtx::_timeout = 15000`), and ESP8266 core 3.1.2 offers no way to
+    change it. Found by measurement in the PR 1 on-device check (2026-12-13): a server
+    that never answers blocked for 15.0 s, not 5 s.
   - Upper limit of one lookup, derived from ESP8266 core 3.1.2: per host, DNS ≤ 10 s
-    (fixed `DNSDefaultTimeoutMs`), TCP connect ≤ 5 s, a TLS handshake stall ≤ 5 s, the
-    response ≤ 5 s, the body ≤ 5 s; GitHub redirects once, so two hosts: **≤ 60 s in the
-    worst case** (a half-answering server), typically 2–4 s. Measured on the lamp for a
-    normal lookup, a router without internet, and an unreachable server.
+    (fixed `DNSDefaultTimeoutMs`), TCP connect ≤ 15 s, a TLS handshake stall ≤ 15 s, the
+    response ≤ 5 s, the body ≤ 5 s; GitHub redirects once, so two hosts: **≤ about
+    100 s in the worst case** (a half-answering server).
+  - Measured on the lamp (PR 1, debug build, 2026-12-13): normal lookup 3.1–3.8 s;
+    name that doesn't resolve (stand-in for a router without internet) under 0.1 s;
+    server that never answers (`192.0.2.1`) 15.0 s. Not measured: a DNS server that
+    doesn't answer (≤ 10 s by the library).
+  - Owner decision (2026-12-13): accept the library's fixed 15 s and document the
+    corrected limit, rather than adding a plain-TCP pre-check (would only shorten the
+    silent-server case, adds a connection per check) or changing the TLS library
+    (too risky on the OTA path).
   - An install is unchanged from today: it blocks until the restart or the failure; each
-    stall ≤ 8 s (`ESPhttpUpdate` default); its total duration is measured once in the
-    full OTA check and written down.
+    stall ≤ 8 s (`ESPhttpUpdate` default). Measured: an install of `v0.4.0` blocked about
+    27 s from the end of the lookup to the restart.
   - Making checks free of blocking stays finding C5, a separate feature.
 
   The waiting install starts in `tick()`, after the `/off` reply has been sent.
