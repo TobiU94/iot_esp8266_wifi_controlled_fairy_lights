@@ -50,6 +50,8 @@ By default, any PR merged to `main` without special tags will trigger a **`PATCH
 
 A lamp checks for an update right after every start, then every 24 hours. If a check can't reach the server, the lamp retries after 1 minute, then 2, 4, 8 … minutes, never waiting longer than 24 hours; the first check that reaches the server returns it to every 24 hours. So a lamp that is only on for an evening still checks, and a short internet outage costs minutes, not a day. `POST /ota/check-now` checks at once; it doesn't move the next automatic check.
 
+An install restarts the lamp, and the lights are off after every start. So an automatic check doesn't install while the lights are on: the update **waits**, and the lamp installs it as soon as the lights are switched off (`/off`). If the lights are still on at the next automatic check and that check finds an update again, the lamp installs anyway, so an update is never held back for more than one check interval. A check that finds no update, or invalid information, drops the waiting update; a check that can't reach the server keeps it. `POST /ota/check-now` installs at once, lights on or off.
+
 Every check reads `version.txt` from the latest GitHub release:
 
 * `version.txt` must be a plain release version `MAJOR.MINOR.PATCH` (e.g. `0.2.3`). Anything else is **invalid** and never installed: an empty file, a `v` prefix, a pre-release (`-dev.42`, `-rc.1`), build metadata (`+abc`), leading zeros, or more than 32 characters.
@@ -60,9 +62,9 @@ Every check reads `version.txt` from the latest GitHub release:
 
 | Situation | Response |
 | :--- | :--- |
-| `version.txt` unreachable | HTTP 503, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastCheck": {...}, "lastInstall": {...}, "nextCheckInSeconds": 60}` |
-| `version.txt` invalid | HTTP 200, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastCheck": {...}, "lastInstall": {...}, "nextCheckInSeconds": 86395}` |
-| `version.txt` valid | HTTP 200, e.g. `{"current": "0.2.2", "available": "0.2.3", "availableValid": true, "updateAvailable": true, "lastCheck": {...}, "lastInstall": {...}, "nextCheckInSeconds": 86395}` |
+| `version.txt` unreachable | HTTP 503, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastCheck": {...}, "lastInstall": {...}, "nextCheckInSeconds": 60, "waitingUpdate": null}` |
+| `version.txt` invalid | HTTP 200, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastCheck": {...}, "lastInstall": {...}, "nextCheckInSeconds": 86395, "waitingUpdate": null}` |
+| `version.txt` valid | HTTP 200, e.g. `{"current": "0.2.2", "available": "0.2.3", "availableValid": true, "updateAvailable": true, "lastCheck": {...}, "lastInstall": {...}, "nextCheckInSeconds": 86395, "waitingUpdate": {"version": "0.2.3"}}` |
 
 `lastCheck` and `lastInstall` are kept in RAM since the lamp started and are not read live, so they show up in the 503 response too. Looking at the status is not a check: it never changes them.
 
@@ -91,4 +93,11 @@ Every check reads `version.txt` from the latest GitHub release:
 
 `nextCheckInSeconds` is the time until the next automatic check, in whole seconds: up to 86400 after a check that reached the server, the retry wait (60, 120, 240 …) after one that didn't, and `0` when the check is due now or the lamp has just started.
 
-The endpoint is unauthenticated, like all endpoints of the lamp: anyone on the network can see the running and the published version, the check and install results with their reasons and ages, and the failure count. None of it is secret.
+`waitingUpdate` is `{"version": "0.2.3"}` while an update found by an automatic check waits for the lights to be switched off, otherwise `null`. The version is the one the check found; the install downloads the newest published release at that moment, which can be later.
+
+Known limitations of installs and the lights:
+
+* **`/off` can start an install.** With an update waiting, switching the lights off starts the download, and the lamp restarts within about half a minute; it doesn't answer during that time.
+* **The lights stay off after an update restart.** This happens at the fallback install at the next automatic check, when `POST /ota/check-now` finds an update while the lights are on, and when the lights are switched on during an install that has already started. They stay off until switched on again.
+
+The endpoint is unauthenticated, like all endpoints of the lamp: anyone on the network can see the running and the published version, the check and install results with their reasons and ages, the failure count, the time until the next check, and a waiting update. None of it is secret.
