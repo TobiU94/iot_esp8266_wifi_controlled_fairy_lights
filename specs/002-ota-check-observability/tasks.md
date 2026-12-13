@@ -297,9 +297,9 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - installs postponed while the lights are on, and the fallback at the next check;
   - `waitingUpdate`;
   - as a known limitation: `/off` can now start a waiting install, and the lights are off after any update restart.
-- [ ] T051 [US4] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change.
-- [ ] T052 [US4] On-device check, [quickstart.md](quickstart.md) §2 steps 6–9, with short timings and the missing-firmware URL. Then the full OTA path, §3, with the real URL. Restore `include/ota_config.h`.
-- [ ] T053 [US4] Push `feature/002-lights-aware-install` with an explicit refspec and open PR 3 into `develop` with the evidence.
+- [X] T051 [US4] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change.
+- [X] T052 [US4] On-device check, [quickstart.md](quickstart.md) §2 steps 6–9, with short timings and the missing-firmware URL. Then the full OTA path, §3, with the real URL. Restore `include/ota_config.h`.
+- [X] T053 [US4] Push `feature/002-lights-aware-install` with an explicit refspec and open PR 3 into `develop` with the evidence.
 
 **Checkpoint**: automatic updates no longer switch off lights that are in use.
 
