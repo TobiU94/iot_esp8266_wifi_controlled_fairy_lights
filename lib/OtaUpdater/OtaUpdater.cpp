@@ -49,10 +49,41 @@ OtaUpdater::OtaUpdater(
       _versionSource(versionSource),
       _firmwareInstaller(firmwareInstaller),
       _clock(clock),
-      _checkIntervalMs(checkIntervalMs) {};
+      _checkIntervalMs(checkIntervalMs),
+      _lastSeenMs(clock.millis()) {};
+
+void OtaUpdater::refreshUptime()
+{
+    const uint32_t now = _clock.millis();
+    _uptimeMs += static_cast<uint32_t>(now - _lastSeenMs); // wrap-safe delta
+    _lastSeenMs = now;
+}
+
+void OtaUpdater::recordCheck(CheckResult result, const std::string &error)
+{
+    const bool failed = result == CheckResult::FetchFailed;
+
+    _lastCheck.result = result;
+    _lastCheck.error = failed ? sanitizeText(error) : "";
+    _lastCheck.consecutiveFailures = failed ? _lastCheck.consecutiveFailures + 1 : 0;
+    _lastCheckAtMs = _uptimeMs;
+}
+
+EventAge OtaUpdater::ageOf(bool happened, uint64_t atMs) const
+{
+    EventAge age;
+    if (happened)
+    {
+        age.happened = true;
+        age.agoSeconds = (_uptimeMs - atMs) / 1000;
+    }
+    return age;
+}
 
 void OtaUpdater::checkForUpdateIfDue()
 {
+    refreshUptime();
+
     uint32_t now = _clock.millis();
     if (now - _lastCheckMs > _checkIntervalMs)
     {
@@ -64,31 +95,43 @@ void OtaUpdater::checkForUpdateIfDue()
 
 void OtaUpdater::checkForUpdateNow()
 {
+    refreshUptime();
     checkForUpdate();
 }
 
 void OtaUpdater::checkForUpdate()
 {
-
-    std::string availableVersion;
+    const VersionFetch fetch = _versionSource.fetchAvailableVersion();
+    refreshUptime(); // the lookup may have taken seconds; record when it completed
 
     // Case 0: fetch unsuccessful
-    if (!fetchAvailableVersion(availableVersion))
+    if (!fetch.ok)
     {
+        recordCheck(CheckResult::FetchFailed, fetch.error);
         return;
     }
 
-    // Case 1: version.txt is invalid, not newer, or the same -> do nothing
-    if (!isUpdate(availableVersion))
+    // Case 1: version.txt is invalid, or not newer than the running firmware -> do nothing
+    ReleaseVersion available;
+    if (!ReleaseVersion::parse(fetch.version, available))
     {
+        recordCheck(CheckResult::InvalidVersion);
+        return;
+    }
+    if (!isUpdate(fetch.version))
+    {
+        recordCheck(CheckResult::UpToDate);
         return;
     }
 
     // Case 2: version.txt names a release that should replace the running firmware -> install it,
     // and keep the outcome for getUpdateStatus() (a successful install normally reboots first)
+    recordCheck(CheckResult::UpdateFound);
     const FirmwareInstallOutcome outcome = _firmwareInstaller.install(_firmwareUrl);
+    refreshUptime();
     _lastInstall.result = toLastInstallResult(outcome.result);
     _lastInstall.error = sanitizeText(outcome.error);
+    _lastInstallAtMs = _uptimeMs;
 }
 
 const char *OtaUpdater::getCurrentFirmwareVersion() const
@@ -100,13 +143,17 @@ OtaStatus OtaUpdater::getUpdateStatus()
 {
     // makes use of fetchAvailableVersion
 
-    OtaStatus status{
-        _buildInfo.firmwareVersion,
-        "",
-        false,
-        false,
-        false,
-        _lastInstall}; // stored, so reported whether or not the query below succeeds
+    refreshUptime();
+
+    OtaStatus status{};
+    status.currentVersion = _buildInfo.firmwareVersion;
+
+    // Stored, so reported whether or not the query below succeeds. The query
+    // is not a check: it changes neither record.
+    status.lastInstall = _lastInstall;
+    status.lastInstall.age = ageOf(_lastInstall.result != LastInstallResult::None, _lastInstallAtMs);
+    status.lastCheck = _lastCheck;
+    status.lastCheck.age = ageOf(_lastCheck.result != CheckResult::None, _lastCheckAtMs);
 
     // checks whether query is successful, and if so in-place modifies status.availableVersion
     status.querySucceeded = fetchAvailableVersion(status.availableVersion);

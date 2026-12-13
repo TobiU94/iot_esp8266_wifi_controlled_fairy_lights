@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <ostream>
 #include <string>
+#include <vector>
 
 #include <gmock/gmock.h>
 
@@ -14,6 +15,7 @@ using ::testing::StrEq;
 using ::testing::StrictMock;
 using ::testing::TestParamInfo;
 using ::testing::Values;
+using ::testing::ValuesIn;
 using ::testing::WithParamInterface;
 
 // Prints LastInstallResult by name in failure messages. It lives in the
@@ -36,6 +38,30 @@ void PrintTo(LastInstallResult result, std::ostream *os)
         return;
     }
     *os << "LastInstallResult(" << static_cast<int>(result) << ")";
+}
+
+// Prints CheckResult by name in failure messages.
+void PrintTo(CheckResult result, std::ostream *os)
+{
+    switch (result)
+    {
+    case CheckResult::None:
+        *os << "None";
+        return;
+    case CheckResult::FetchFailed:
+        *os << "FetchFailed";
+        return;
+    case CheckResult::InvalidVersion:
+        *os << "InvalidVersion";
+        return;
+    case CheckResult::UpToDate:
+        *os << "UpToDate";
+        return;
+    case CheckResult::UpdateFound:
+        *os << "UpdateFound";
+        return;
+    }
+    *os << "CheckResult(" << static_cast<int>(result) << ")";
 }
 
 // Row types of the parameterized tables. They live in a named namespace, not
@@ -687,20 +713,315 @@ TEST_P(ErrorTextTest, IsLimitedAndSanitized)
     EXPECT_EQ(c.expectedError, status.lastInstall.error);
 }
 
+// Shared by the install error (L5) and the check error (C2): both are
+// limited and sanitized the same way.
+const std::vector<ErrorTextCase> ERROR_TEXT_CASES = {
+    ErrorTextCase{"Update error: ERROR[4]: Not Enough Space",
+                  "Update error: ERROR[4]: Not Enough Space", "plain_text_kept"},
+    ErrorTextCase{std::string(64, 'x'), std::string(64, 'x'), "max_length_kept"},
+    ErrorTextCase{std::string(64, 'x') + "y", std::string(64, 'x'), "over_max_length_cut"},
+    ErrorTextCase{std::string(300, 'x'), std::string(64, 'x'), "long_text_cut"},
+    ErrorTextCase{"say \"hi\"", "say ?hi?", "quotes_replaced"},
+    ErrorTextCase{"C:\\path", "C:?path", "backslash_replaced"},
+    ErrorTextCase{"a\nb\tc\rd", "a?b?c?d", "control_chars_replaced"},
+    ErrorTextCase{std::string("a\0b", 3), "a?b", "nul_replaced"},
+    ErrorTextCase{"del\x7f", "del?", "del_replaced"},
+    ErrorTextCase{"caf\xc3\xa9", "caf??", "non_ascii_replaced"},
+    ErrorTextCase{" ~", " ~", "printable_bounds_kept"}};
+
+INSTANTIATE_TEST_SUITE_P(Texts, ErrorTextTest, ValuesIn(ERROR_TEXT_CASES), RowName<ErrorTextCase>);
+
+// ---- Last check (feature 002, User Story 1) ---------------------------------
+// specs/002-ota-check-observability/data-model.md, CheckRecord.
+
+namespace check_cases
+{
+    // What the version source and installer do in one check.
+    enum class Outcome
+    {
+        FetchFails,
+        InvalidVersion,
+        NotNewer,
+        NewerInstallFails,
+        NewerInstallNoUpdate
+    };
+
+    struct CheckOutcomeCase
+    {
+        bool automatic; // checkForUpdateIfDue() if true, else checkForUpdateNow()
+        Outcome outcome;
+        CheckResult expectedResult;
+        LastInstallResult expectedInstall;
+        const char *name;
+    };
+
+    void PrintTo(const CheckOutcomeCase &c, std::ostream *os)
+    {
+        *os << "{automatic=" << c.automatic << ", outcome=" << static_cast<int>(c.outcome)
+            << ", expectedResult=";
+        ::PrintTo(c.expectedResult, os);
+        *os << ", expectedInstall=";
+        ::PrintTo(c.expectedInstall, os);
+        *os << "}";
+    }
+}
+
+using check_cases::CheckOutcomeCase;
+using check_cases::Outcome;
+
+namespace
+{
+    // Helpers for the check tests: each sets up exactly the calls it expects,
+    // so the StrictMocks still catch anything else (for example an install).
+    class LastCheckTest : public OtaUpdaterTest
+    {
+    protected:
+        // Runs one check that fetches with `fetchAction`. An automatic check
+        // advances the clock past the interval first, so it is due.
+        template <typename FetchAction>
+        void check(FetchAction fetchAction, bool automatic = false)
+        {
+            EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(fetchAction);
+            if (automatic)
+            {
+                clock.currentMs += CHECK_INTERVAL_MS + 1;
+                updater.checkForUpdateIfDue();
+            }
+            else
+            {
+                updater.checkForUpdateNow();
+            }
+        }
+
+        // A check that finds an update; the install returns `result`.
+        void checkFindingUpdate(FirmwareUpdateResult result, bool automatic = false)
+        {
+            EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+                .WillOnce(InstallReturns(result, result == FirmwareUpdateResult::Failed ? "File Not Found (404)" : ""));
+            check(ReturnsVersion("1.2.4"), automatic);
+        }
+
+        // A status query whose own live lookup finds the running version.
+        OtaStatus queryStatus()
+        {
+            EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
+            return updater.getUpdateStatus();
+        }
+    };
+
+    class CheckOutcomeTest : public LastCheckTest, public WithParamInterface<CheckOutcomeCase>
+    {
+    };
+
+    class CheckErrorTextTest : public LastCheckTest, public WithParamInterface<ErrorTextCase>
+    {
+    };
+}
+
+// C0 (US1 scenario 1): before any check, the last check is "none", without
+// an age, and so is the last install.
+TEST_F(LastCheckTest, NoneBeforeTheFirstCheck)
+{
+    const OtaStatus status = queryStatus();
+
+    EXPECT_EQ(CheckResult::None, status.lastCheck.result);
+    EXPECT_EQ("", status.lastCheck.error);
+    EXPECT_EQ(0u, status.lastCheck.consecutiveFailures);
+    EXPECT_FALSE(status.lastCheck.age.happened);
+    EXPECT_FALSE(status.lastInstall.age.happened);
+}
+
+// C1 (FR-001; US1 scenarios 3-5): every check, manual or automatic, records
+// how it ended. A found update stays "UpdateFound" whatever the install did;
+// the install outcome is recorded separately.
+TEST_P(CheckOutcomeTest, IsRecorded)
+{
+    const CheckOutcomeCase &c = GetParam();
+
+    switch (c.outcome)
+    {
+    case Outcome::FetchFails:
+        check(FetchFails("connection refused"), c.automatic);
+        break;
+    case Outcome::InvalidVersion:
+        check(ReturnsVersion("garbage"), c.automatic);
+        break;
+    case Outcome::NotNewer:
+        check(ReturnsVersion("1.2.3"), c.automatic);
+        break;
+    case Outcome::NewerInstallFails:
+        checkFindingUpdate(FirmwareUpdateResult::Failed, c.automatic);
+        break;
+    case Outcome::NewerInstallNoUpdate:
+        checkFindingUpdate(FirmwareUpdateResult::NoUpdate, c.automatic);
+        break;
+    }
+    const OtaStatus status = queryStatus();
+
+    EXPECT_EQ(c.expectedResult, status.lastCheck.result);
+    EXPECT_EQ(c.expectedInstall, status.lastInstall.result);
+}
+
 INSTANTIATE_TEST_SUITE_P(
-    Texts,
-    ErrorTextTest,
+    Outcomes,
+    CheckOutcomeTest,
     Values(
-        ErrorTextCase{"Update error: ERROR[4]: Not Enough Space",
-                      "Update error: ERROR[4]: Not Enough Space", "plain_text_kept"},
-        ErrorTextCase{std::string(64, 'x'), std::string(64, 'x'), "max_length_kept"},
-        ErrorTextCase{std::string(64, 'x') + "y", std::string(64, 'x'), "over_max_length_cut"},
-        ErrorTextCase{std::string(300, 'x'), std::string(64, 'x'), "long_text_cut"},
-        ErrorTextCase{"say \"hi\"", "say ?hi?", "quotes_replaced"},
-        ErrorTextCase{"C:\\path", "C:?path", "backslash_replaced"},
-        ErrorTextCase{"a\nb\tc\rd", "a?b?c?d", "control_chars_replaced"},
-        ErrorTextCase{std::string("a\0b", 3), "a?b", "nul_replaced"},
-        ErrorTextCase{"del\x7f", "del?", "del_replaced"},
-        ErrorTextCase{"caf\xc3\xa9", "caf??", "non_ascii_replaced"},
-        ErrorTextCase{" ~", " ~", "printable_bounds_kept"}),
-    RowName<ErrorTextCase>);
+        CheckOutcomeCase{false, Outcome::FetchFails, CheckResult::FetchFailed, LastInstallResult::None, "manual_fetch_failed"},
+        CheckOutcomeCase{false, Outcome::InvalidVersion, CheckResult::InvalidVersion, LastInstallResult::None, "manual_invalid"},
+        CheckOutcomeCase{false, Outcome::NotNewer, CheckResult::UpToDate, LastInstallResult::None, "manual_up_to_date"},
+        CheckOutcomeCase{false, Outcome::NewerInstallFails, CheckResult::UpdateFound, LastInstallResult::Failed, "manual_update_install_failed"},
+        CheckOutcomeCase{false, Outcome::NewerInstallNoUpdate, CheckResult::UpdateFound, LastInstallResult::NoUpdate, "manual_update_install_no_update"},
+        CheckOutcomeCase{true, Outcome::FetchFails, CheckResult::FetchFailed, LastInstallResult::None, "automatic_fetch_failed"},
+        CheckOutcomeCase{true, Outcome::InvalidVersion, CheckResult::InvalidVersion, LastInstallResult::None, "automatic_invalid"},
+        CheckOutcomeCase{true, Outcome::NotNewer, CheckResult::UpToDate, LastInstallResult::None, "automatic_up_to_date"},
+        CheckOutcomeCase{true, Outcome::NewerInstallFails, CheckResult::UpdateFound, LastInstallResult::Failed, "automatic_update_install_failed"},
+        CheckOutcomeCase{true, Outcome::NewerInstallNoUpdate, CheckResult::UpdateFound, LastInstallResult::NoUpdate, "automatic_update_install_no_update"}),
+    RowName<CheckOutcomeCase>);
+
+// C2 (FR-002): the reason of a failed fetch is kept, limited and sanitized
+// like an install error.
+TEST_P(CheckErrorTextTest, IsLimitedAndSanitized)
+{
+    const ErrorTextCase &c = GetParam();
+
+    check(FetchFails(c.installerError));
+    const OtaStatus status = queryStatus();
+
+    EXPECT_EQ(CheckResult::FetchFailed, status.lastCheck.result);
+    EXPECT_EQ(c.expectedError, status.lastCheck.error);
+}
+
+INSTANTIATE_TEST_SUITE_P(Texts, CheckErrorTextTest, ValuesIn(ERROR_TEXT_CASES), RowName<ErrorTextCase>);
+
+// C3 (FR-002): the reason belongs to a failed fetch only; the next check
+// that reaches the server clears it.
+TEST_F(LastCheckTest, ErrorIsClearedByTheNextCheckThatReachesTheServer)
+{
+    check(FetchFails("connection refused"));
+    EXPECT_EQ("connection refused", queryStatus().lastCheck.error);
+
+    check(ReturnsVersion("1.2.3"));
+    const OtaStatus status = queryStatus();
+
+    EXPECT_EQ(CheckResult::UpToDate, status.lastCheck.result);
+    EXPECT_EQ("", status.lastCheck.error);
+}
+
+// C4 (FR-003): failed fetches in a row are counted, manual and automatic
+// alike; any check that reaches the server resets the count, including one
+// that finds version.txt invalid or finds an update.
+TEST_F(LastCheckTest, CountsConsecutiveFetchFailures)
+{
+    EXPECT_EQ(0u, queryStatus().lastCheck.consecutiveFailures);
+
+    check(FetchFails(), false);
+    EXPECT_EQ(1u, queryStatus().lastCheck.consecutiveFailures);
+    check(FetchFails(), true);
+    EXPECT_EQ(2u, queryStatus().lastCheck.consecutiveFailures);
+
+    check(ReturnsVersion("garbage"));
+    EXPECT_EQ(0u, queryStatus().lastCheck.consecutiveFailures);
+
+    check(FetchFails(), true);
+    EXPECT_EQ(1u, queryStatus().lastCheck.consecutiveFailures);
+    check(ReturnsVersion("1.2.3"), true);
+    EXPECT_EQ(0u, queryStatus().lastCheck.consecutiveFailures);
+
+    check(FetchFails());
+    EXPECT_EQ(1u, queryStatus().lastCheck.consecutiveFailures);
+    checkFindingUpdate(FirmwareUpdateResult::Failed);
+    EXPECT_EQ(0u, queryStatus().lastCheck.consecutiveFailures);
+}
+
+// C5 (FR-005, SC-006): a status query looks up version.txt itself but is not
+// a check: 20 queries, failing and finding a newer release, change nothing
+// and never install (the StrictMock installer fails the test if they do).
+TEST_F(LastCheckTest, StatusQueriesDoNotCountAsChecks)
+{
+    check(FetchFails("connection refused"));
+
+    for (int query = 0; query < 20; ++query)
+    {
+        if (query % 2 == 0)
+        {
+            EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(FetchFails("timeout"));
+        }
+        else
+        {
+            EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.4"));
+        }
+        const OtaStatus status = updater.getUpdateStatus();
+
+        EXPECT_EQ(CheckResult::FetchFailed, status.lastCheck.result) << "query " << query;
+        EXPECT_EQ("connection refused", status.lastCheck.error) << "query " << query;
+        EXPECT_EQ(1u, status.lastCheck.consecutiveFailures) << "query " << query;
+    }
+}
+
+// ---- Event ages (FR-007; data-model.md "Event times") ----------------------
+
+// A1: the age is whole seconds since the event, rounded down.
+TEST_F(LastCheckTest, AgeIsWholeSecondsSinceTheCheck)
+{
+    clock.currentMs = 1000;
+    check(ReturnsVersion("1.2.3"));
+
+    clock.currentMs = 1000 + 95900;
+    const OtaStatus status = queryStatus();
+
+    EXPECT_TRUE(status.lastCheck.age.happened);
+    EXPECT_EQ(95u, status.lastCheck.age.agoSeconds);
+    EXPECT_FALSE(status.lastInstall.age.happened); // no install attempted
+}
+
+// A2 (US1 scenario 5): the check and the install attempt each have their
+// own age.
+TEST_F(LastCheckTest, CheckAndInstallHaveTheirOwnAges)
+{
+    clock.currentMs = 1000;
+    checkFindingUpdate(FirmwareUpdateResult::Failed); // install attempt at 1 s
+    clock.currentMs = 31000;
+    check(ReturnsVersion("1.2.3")); // last check at 31 s
+
+    clock.currentMs = 61000;
+    const OtaStatus status = queryStatus();
+
+    EXPECT_TRUE(status.lastCheck.age.happened);
+    EXPECT_EQ(30u, status.lastCheck.age.agoSeconds);
+    EXPECT_TRUE(status.lastInstall.age.happened);
+    EXPECT_EQ(60u, status.lastInstall.age.agoSeconds);
+}
+
+// A3: an age stays correct when the internal clock wraps between the event
+// and the query.
+TEST_F(LastCheckTest, AgeIsCorrectAcrossClockWrap)
+{
+    clock.currentMs = UINT32_MAX - 999; // 1 s before the wrap
+    check(ReturnsVersion("1.2.3"));
+
+    clock.currentMs = 4000; // 5 s later, after the wrap
+    const OtaStatus status = queryStatus();
+
+    EXPECT_EQ(5u, status.lastCheck.age.agoSeconds);
+}
+
+// A4: an install attempt can be older than the internal clock's range
+// (2^32 ms, about 49.7 days); its age keeps counting as long as the updater
+// sees the clock regularly (every loop() pass in the firmware).
+TEST_F(LastCheckTest, InstallAgeBeyondTheClockRange)
+{
+    checkFindingUpdate(FirmwareUpdateResult::Failed); // install attempt at 0 ms
+
+    constexpr uint32_t STEP_MS = 0x80000000u; // 2^31 ms
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).Times(3).WillRepeatedly(FetchFails());
+    for (int step = 0; step < 3; ++step)
+    {
+        clock.currentMs += STEP_MS;
+        updater.checkForUpdateIfDue();
+    }
+    const OtaStatus status = queryStatus();
+
+    // 3 * 2^31 ms = 6,442,450,944 ms
+    EXPECT_EQ(6442450u, status.lastInstall.age.agoSeconds);
+    EXPECT_EQ(0u, status.lastCheck.age.agoSeconds);
+}

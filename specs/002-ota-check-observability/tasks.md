@@ -108,11 +108,11 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 ### Types (no logic yet)
 
-- [ ] T007 [US1] Declare `CheckResult` (`None`, `FetchFailed`, `InvalidVersion`, `UpToDate`, `UpdateFound`) and a `LastCheck` status struct (result, error, consecutiveFailures, age) in `lib/OtaUpdater/OtaUpdater.h`. Give the install status an age too. Each age is "none" or whole seconds (`bool hasEvent; uint64_t agoSeconds`). Add `OtaStatus::lastCheck`, but don't fill anything in yet. Field rules: `data-model.md` CheckRecord.result, CheckRecord.error, CheckRecord.consecutiveFailures. Add `PrintTo(CheckResult)` in `test/test_ota_updater/test_ota_updater.cpp`.
+- [X] T007 [US1] Declare `CheckResult` (`None`, `FetchFailed`, `InvalidVersion`, `UpToDate`, `UpdateFound`) and a `LastCheck` status struct (result, error, consecutiveFailures, age) in `lib/OtaUpdater/OtaUpdater.h`. Give the install status an age too. Each age is "none" or whole seconds (`bool hasEvent; uint64_t agoSeconds`). Add `OtaStatus::lastCheck`, but don't fill anything in yet. Field rules: `data-model.md` CheckRecord.result, CheckRecord.error, CheckRecord.consecutiveFailures. Add `PrintTo(CheckResult)` in `test/test_ota_updater/test_ota_updater.cpp`.
 
 ### Tests (write first; they must fail)
 
-- [ ] T008 [US1] Tests in `test/test_ota_updater/test_ota_updater.cpp` that the outcome of each check is mapped to `lastCheck.result` (`data-model.md` CheckRecord.result). Parameterized over manual (`checkForUpdateNow()`) and automatic (`checkForUpdateIfDue()`) checks. Cases:
+- [X] T008 [US1] Tests in `test/test_ota_updater/test_ota_updater.cpp` that the outcome of each check is mapped to `lastCheck.result` (`data-model.md` CheckRecord.result). Parameterized over manual (`checkForUpdateNow()`) and automatic (`checkForUpdateIfDue()`) checks. Cases:
   - `None` before any check,
   - fetch failed → `FetchFailed`,
   - invalid version → `InvalidVersion`,
@@ -121,15 +121,15 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - newer, install `NoUpdate` → `UpdateFound`.
 
   These are spec US1 scenarios 1, 3, 4 and 5.
-- [ ] T009 [US1] Tests that a `FetchFailed` stores the fetch error cut to 64 characters and sanitized like install errors, that the error is empty for every other outcome, and that a later successful check clears it (`data-model.md` CheckRecord.error). Reuse the cases of `ErrorTextTest`. File: `test/test_ota_updater/test_ota_updater.cpp`.
-- [ ] T010 [US1] Tests for `consecutiveFailures` (`data-model.md` CheckRecord.consecutiveFailures):
+- [X] T009 [US1] Tests that a `FetchFailed` stores the fetch error cut to 64 characters and sanitized like install errors, that the error is empty for every other outcome, and that a later successful check clears it (`data-model.md` CheckRecord.error). Reuse the cases of `ErrorTextTest`. File: `test/test_ota_updater/test_ota_updater.cpp`.
+- [X] T010 [US1] Tests for `consecutiveFailures` (`data-model.md` CheckRecord.consecutiveFailures):
   - it is 0 at start,
   - each `FetchFailed` adds 1, manual or automatic,
   - any other outcome resets it to 0, including `InvalidVersion`.
 
   File: `test/test_ota_updater/test_ota_updater.cpp`.
-- [ ] T011 [US1] Test that 20 `getUpdateStatus()` calls, with the live lookup failing and with it succeeding, leave `lastCheck` (result, error, count) unchanged and never install (FR-005, SC-006). File: `test/test_ota_updater/test_ota_updater.cpp`.
-- [ ] T012 [US1] Tests for ages (`data-model.md` CheckRecord.atMs, InstallRecord.atMs, TimeReference). File: `test/test_ota_updater/test_ota_updater.cpp`. Cases:
+- [X] T011 [US1] Test that 20 `getUpdateStatus()` calls, with the live lookup failing and with it succeeding, leave `lastCheck` (result, error, count) unchanged and never install (FR-005, SC-006). File: `test/test_ota_updater/test_ota_updater.cpp`.
+- [X] T012 [US1] Tests for ages (`data-model.md` CheckRecord.atMs, InstallRecord.atMs, TimeReference). File: `test/test_ota_updater/test_ota_updater.cpp`. Cases:
   - "none" without an event;
   - a check at t queried at t + 95.9 s gives 95;
   - check and install each carry their own age;
@@ -138,14 +138,14 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 ### Implementation
 
-- [ ] T013 [US1] Add the 64-bit uptime to `lib/OtaUpdater/OtaUpdater.h` and `.cpp`:
+- [X] T013 [US1] Add the 64-bit uptime to `lib/OtaUpdater/OtaUpdater.h` and `.cpp`:
   - private `_uptimeMs`, `_lastSeenMs` and `refreshUptime()`, which adds the wrap-safe `uint32_t(now − _lastSeenMs)` delta;
   - `refreshUptime()` is called first in `checkForUpdateIfDue()`, `checkForUpdateNow()` and `getUpdateStatus()`.
 
   Rules: `data-model.md` "Event times".
-- [ ] T014 [US1] Refactor: rename `sanitizeError()` in `lib/OtaUpdater/OtaUpdater.cpp` to a general `sanitizeText()`, and move its 64-character limit to one shared constant that `LastInstall::MAX_ERROR_LENGTH` refers to. No behavior change; existing tests pass. Commit as `refactor:` (Principle V).
-- [ ] T015 [US1] Record the check in `OtaUpdater::checkForUpdate()` in `lib/OtaUpdater/OtaUpdater.cpp`: result, sanitized error, failure count and `atMs` from the uptime (`data-model.md` CheckRecord.result, CheckRecord.error, CheckRecord.consecutiveFailures, CheckRecord.atMs). Also store `atMs` for install attempts (`data-model.md` InstallRecord.atMs). Both records use `sanitizeText()` from T014.
-- [ ] T016 [US1] Fill `OtaStatus::lastCheck` and both ages in `OtaUpdater::getUpdateStatus()` in `lib/OtaUpdater/OtaUpdater.cpp` from the stored records, before the live lookup, without changing them. T008–T012 pass.
+- [X] T014 [US1] Refactor: rename `sanitizeError()` in `lib/OtaUpdater/OtaUpdater.cpp` to a general `sanitizeText()`, and move its 64-character limit to one shared constant that `LastInstall::MAX_ERROR_LENGTH` refers to. No behavior change; existing tests pass. Commit as `refactor:` (Principle V).
+- [X] T015 [US1] Record the check in `OtaUpdater::checkForUpdate()` in `lib/OtaUpdater/OtaUpdater.cpp`: result, sanitized error, failure count and `atMs` from the uptime (`data-model.md` CheckRecord.result, CheckRecord.error, CheckRecord.consecutiveFailures, CheckRecord.atMs). Also store `atMs` for install attempts (`data-model.md` InstallRecord.atMs). Both records use `sanitizeText()` from T014.
+- [X] T016 [US1] Fill `OtaStatus::lastCheck` and both ages in `OtaUpdater::getUpdateStatus()` in `lib/OtaUpdater/OtaUpdater.cpp` from the stored records, before the live lookup, without changing them. T008–T012 pass.
 
 ### Status reply
 

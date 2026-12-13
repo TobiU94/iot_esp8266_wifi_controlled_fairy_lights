@@ -18,6 +18,14 @@ enum class LastInstallResult
     Succeeded
 };
 
+// How long ago an event happened, in whole seconds since it completed.
+// happened is false if there was no such event since boot.
+struct EventAge
+{
+    bool happened = false;
+    uint64_t agoSeconds = 0;
+};
+
 // Outcome of the last install attempt since boot, kept in RAM only. A check
 // that installs nothing leaves it unchanged; only the next attempt replaces it.
 struct LastInstall
@@ -30,6 +38,34 @@ struct LastInstall
     // every other character is replaced by '?', so it can be written into
     // JSON as it is.
     std::string error;
+    // Filled by getUpdateStatus().
+    EventAge age;
+};
+
+// How the last update check since boot ended, automatic or manual
+// (specs/002-ota-check-observability/data-model.md, CheckRecord).
+enum class CheckResult
+{
+    None,           // no check since boot
+    FetchFailed,    // version.txt could not be fetched
+    InvalidVersion, // version.txt is not a plain release version
+    UpToDate,       // valid, but not an update for the running firmware
+    UpdateFound     // an update; reported even if the install was postponed or failed
+};
+
+// The last update check since boot, kept in RAM only. A status query is not a
+// check and never changes it.
+struct LastCheck
+{
+    CheckResult result = CheckResult::None;
+    // The version source's reason if result is FetchFailed, else empty.
+    // Shortened and sanitized like LastInstall::error.
+    std::string error;
+    // FetchFailed checks in a row, manual or automatic; 0 after any other
+    // outcome.
+    uint32_t consecutiveFailures = 0;
+    // Filled by getUpdateStatus().
+    EventAge age;
 };
 
 struct OtaStatus
@@ -44,6 +80,7 @@ struct OtaStatus
     bool availableValid;
     // Stored, not live: reported even if the query failed.
     LastInstall lastInstall;
+    LastCheck lastCheck;
 };
 
 class OtaUpdater
@@ -72,6 +109,16 @@ private:
     // release, or any release if the running firmware is not a release.
     bool isUpdate(const std::string &availableVersion) const;
 
+    // Adds the time since the last call to the 64-bit uptime. Called on every
+    // entry from the loop and the web server, so no gap reaches 2^32 ms.
+    void refreshUptime();
+
+    // Replaces the last check record with `result`, at the current uptime.
+    void recordCheck(CheckResult result, const std::string &error = "");
+
+    // Age of an event that happened at uptime `atMs`, if it happened at all.
+    EventAge ageOf(bool happened, uint64_t atMs) const;
+
     // dependency-injected; not owned
     const BuildInfo &_buildInfo;
     const char *_firmwareUrl;
@@ -82,5 +129,14 @@ private:
     uint32_t _checkIntervalMs;
     uint32_t _lastCheckMs = 0;
 
+    // Milliseconds since construction, without the 2^32 ms wrap of
+    // IClock::millis() (data-model.md, "Event times").
+    uint64_t _uptimeMs = 0;
+    uint32_t _lastSeenMs;
+
     LastInstall _lastInstall;
+    uint64_t _lastInstallAtMs = 0;
+
+    LastCheck _lastCheck;
+    uint64_t _lastCheckAtMs = 0;
 };
