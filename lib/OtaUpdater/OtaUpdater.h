@@ -81,6 +81,9 @@ struct OtaStatus
     // Stored, not live: reported even if the query failed.
     LastInstall lastInstall;
     LastCheck lastCheck;
+    // Whole seconds until the next automatic check is due; 0 if it is due
+    // now, or before the first one (data-model.md, Schedule.nextCheckInMs).
+    uint32_t nextCheckInSeconds = 0;
 };
 
 class OtaUpdater
@@ -120,6 +123,13 @@ private:
 
     // Replaces the last check record with `result`, at the current uptime.
     void recordCheck(CheckResult result, const std::string &error = "");
+
+    // Wait after an automatic check that ended as the last check record says:
+    // the retry wait after a failure, else the interval.
+    uint32_t waitAfterAutomaticCheck() const;
+
+    // Milliseconds until the next automatic check is due; 0 if due now.
+    uint32_t nextCheckInMs() const;
 
     // Age of an event that happened at uptime `atMs`, if it happened at all.
     EventAge ageOf(bool happened, uint64_t atMs) const;

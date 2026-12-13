@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <memory>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -1089,3 +1090,250 @@ TEST_F(LastCheckTest, InstallAgeBeyondTheClockRange)
     EXPECT_EQ(6442450u, status.lastInstall.age.agoSeconds);
     EXPECT_EQ(0u, status.lastCheck.age.agoSeconds);
 }
+
+// ---- Schedule with real timings: retries and next check (feature 002, US3) --
+
+namespace
+{
+    constexpr uint32_t SECOND_MS = 1000;
+    constexpr uint32_t MINUTE_MS = 60 * SECOND_MS;
+    constexpr uint32_t DAY_MS = 24 * 60 * MINUTE_MS;
+
+    // Builds the updater with the interval and retry base a test needs. Each
+    // helper sets up exactly the calls it expects, so the StrictMocks catch
+    // any check that runs at the wrong time.
+    class ScheduleTest : public ::testing::Test
+    {
+    protected:
+        BuildInfo buildInfo{"1.2.3", "a1b2c3", "2026-01-01T12:00:00"};
+        StrictMock<MockVersionSource> versionSource;
+        StrictMock<MockFirmwareInstaller> firmwareInstaller;
+        FakeClock clock;
+        std::unique_ptr<OtaUpdater> updater;
+
+        void start(uint32_t checkIntervalMs, uint32_t retryBaseMs, uint32_t startMs = 0)
+        {
+            clock.currentMs = startMs;
+            updater = std::make_unique<OtaUpdater>(
+                buildInfo, FIRMWARE_URL, versionSource, firmwareInstaller, clock,
+                checkIntervalMs, retryBaseMs);
+        }
+
+        // A tick() that must run an automatic check, fetching with `action`.
+        template <typename FetchAction>
+        void autoCheck(FetchAction action)
+        {
+            EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(action);
+            updater->tick();
+            Mock::VerifyAndClearExpectations(&versionSource);
+        }
+
+        // The next automatic check is due exactly `waitMs` after the last one:
+        // not 1 ms earlier, but at `waitMs`, where it fetches with `action`.
+        template <typename FetchAction>
+        void expectNextAutoCheckAfter(uint32_t waitMs, FetchAction action)
+        {
+            clock.currentMs += waitMs - 1;
+            updater->tick(); // no expectation set: a fetch here fails the test
+            Mock::VerifyAndClearExpectations(&versionSource);
+            clock.currentMs += 1;
+            autoCheck(action);
+        }
+
+        // nextCheckInSeconds from a status query, whose own live lookup finds
+        // the running version.
+        uint32_t nextCheckInSeconds()
+        {
+            EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
+            const uint32_t seconds = updater->getUpdateStatus().nextCheckInSeconds;
+            Mock::VerifyAndClearExpectations(&versionSource);
+            return seconds;
+        }
+
+        // Wait after the n-th automatic failure in a row, as FR-013 states it:
+        // base * 2^(n-1), at most the interval.
+        static uint32_t expectedRetryWait(uint32_t n, uint32_t retryBaseMs, uint32_t checkIntervalMs)
+        {
+            uint64_t wait = retryBaseMs;
+            for (uint32_t i = 1; i < n && wait < checkIntervalMs; ++i)
+            {
+                wait *= 2;
+            }
+            return wait < checkIntervalMs ? static_cast<uint32_t>(wait) : checkIntervalMs;
+        }
+    };
+}
+
+// R1 (FR-013, FR-017, SC-005): with a 24 h interval and a 60 s base,
+// automatic failures in a row wait 1, 2, 4 ... 1024 min, then 24 h from the
+// 12th failure on. 45 failures in a row: no shift overflow, never more than
+// the interval.
+TEST_F(ScheduleTest, FailedChecksAreRetriedWithDoublingWaitsUpToTheInterval)
+{
+    start(DAY_MS, MINUTE_MS);
+    autoCheck(FetchFails("connection failed")); // failure 1
+
+    EXPECT_EQ(1024u * MINUTE_MS, expectedRetryWait(11, MINUTE_MS, DAY_MS));
+    EXPECT_EQ(DAY_MS, expectedRetryWait(12, MINUTE_MS, DAY_MS));
+    for (uint32_t n = 1; n < 45; ++n)
+    {
+        SCOPED_TRACE(n);
+        const uint32_t wait = expectedRetryWait(n, MINUTE_MS, DAY_MS);
+        ASSERT_LE(wait, DAY_MS);
+        expectNextAutoCheckAfter(wait, FetchFails("connection failed")); // failure n + 1
+    }
+}
+
+// R2: with a 5 min interval and a 10 s base the cap comes earlier:
+// 10, 20, 40, 80, 160 s, then 300 s.
+TEST_F(ScheduleTest, ShortIntervalCapsTheRetriesEarlier)
+{
+    start(5 * MINUTE_MS, 10 * SECOND_MS);
+    autoCheck(FetchFails());
+
+    const uint32_t waitsSeconds[] = {10, 20, 40, 80, 160, 300, 300};
+    for (uint32_t seconds : waitsSeconds)
+    {
+        SCOPED_TRACE(seconds);
+        expectNextAutoCheckAfter(seconds * SECOND_MS, FetchFails());
+    }
+}
+
+// R3 (FR-012): a retry that reaches the server returns to the interval.
+TEST_F(ScheduleTest, SuccessfulRetryReturnsToTheInterval)
+{
+    start(DAY_MS, MINUTE_MS);
+    autoCheck(FetchFails());
+    expectNextAutoCheckAfter(1 * MINUTE_MS, FetchFails());
+    expectNextAutoCheckAfter(2 * MINUTE_MS, ReturnsVersion("1.2.3"));
+    expectNextAutoCheckAfter(DAY_MS, FetchFails());
+    expectNextAutoCheckAfter(1 * MINUTE_MS, ReturnsVersion("1.2.3"));
+}
+
+// R4 (FR-015, research R9): a manual failure during a retry period counts as
+// a failure, but doesn't move the next automatic check; the automatic wait
+// after that check uses the count at that moment.
+TEST_F(ScheduleTest, ManualFailureCountsButDoesNotMoveTheNextAutomaticCheck)
+{
+    start(DAY_MS, MINUTE_MS);
+    autoCheck(FetchFails()); // failure 1: next automatic check after 1 min
+
+    clock.currentMs += 30 * SECOND_MS;
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(FetchFails());
+    updater->checkForUpdateNow(); // failure 2
+    Mock::VerifyAndClearExpectations(&versionSource);
+
+    clock.currentMs -= 30 * SECOND_MS; // measure from the automatic check
+    expectNextAutoCheckAfter(1 * MINUTE_MS, FetchFails()); // failure 3
+    expectNextAutoCheckAfter(4 * MINUTE_MS, FetchFails()); // 2^(3-1) min
+}
+
+// R5 (SC-004): an outage that starts at an automatic check and ends at any
+// minute up to 59 is noticed by an automatic check at most 35 min after it
+// ends (24 h interval, 60 s base). Checked by ticking every second.
+TEST_F(ScheduleTest, ShortOutageCostsAtMost35Minutes)
+{
+    for (uint32_t endMinute = 1; endMinute <= 59; ++endMinute)
+    {
+        SCOPED_TRACE(endMinute);
+        start(DAY_MS, MINUTE_MS);
+        const uint32_t endMs = endMinute * MINUTE_MS;
+        std::vector<uint32_t> checkTimesMs;
+        EXPECT_CALL(versionSource, fetchAvailableVersion())
+            .WillRepeatedly([this, endMs, &checkTimesMs]()
+                            {
+                                checkTimesMs.push_back(clock.currentMs);
+                                return clock.currentMs < endMs
+                                           ? VersionFetch{false, "", "connection failed"}
+                                           : VersionFetch{true, "1.2.3", ""}; });
+
+        for (uint32_t t = 0; t <= endMs + 36 * MINUTE_MS; t += SECOND_MS)
+        {
+            clock.currentMs = t;
+            updater->tick();
+        }
+        Mock::VerifyAndClearExpectations(&versionSource);
+
+        uint32_t firstAfterEndMs = 0;
+        bool found = false;
+        for (uint32_t t : checkTimesMs)
+        {
+            if (t >= endMs)
+            {
+                firstAfterEndMs = t;
+                found = true;
+                break;
+            }
+        }
+        ASSERT_TRUE(found);
+        EXPECT_LE(firstAfterEndMs - endMs, 35 * MINUTE_MS);
+    }
+}
+
+// N1 (FR-016): before the first check, the next one is due now.
+TEST_F(ScheduleTest, NextCheckInSecondsIsZeroBeforeTheFirstCheck)
+{
+    start(DAY_MS, MINUTE_MS, 5000);
+
+    EXPECT_EQ(0u, nextCheckInSeconds());
+}
+
+// N2: after an automatic check, the wait left, in whole seconds; status
+// queries don't change it.
+TEST_F(ScheduleTest, NextCheckInSecondsCountsDown)
+{
+    start(DAY_MS, MINUTE_MS);
+    autoCheck(ReturnsVersion("1.2.3"));
+
+    clock.currentMs = 10 * SECOND_MS + 500;
+    EXPECT_EQ(86389u, nextCheckInSeconds()); // (86,400,000 - 10,500) / 1000
+    EXPECT_EQ(86389u, nextCheckInSeconds()); // the query didn't move it
+}
+
+// N3: after a failed automatic check, the retry wait.
+TEST_F(ScheduleTest, NextCheckInSecondsShowsTheRetryWait)
+{
+    start(DAY_MS, MINUTE_MS);
+    autoCheck(FetchFails());
+
+    EXPECT_EQ(60u, nextCheckInSeconds());
+    expectNextAutoCheckAfter(1 * MINUTE_MS, FetchFails());
+    EXPECT_EQ(120u, nextCheckInSeconds());
+}
+
+// N4: overdue (no tick() since the wait ended): 0, not a huge number.
+TEST_F(ScheduleTest, NextCheckInSecondsIsZeroWhenOverdue)
+{
+    start(DAY_MS, MINUTE_MS);
+    autoCheck(FetchFails());
+
+    clock.currentMs = 1 * MINUTE_MS;
+    EXPECT_EQ(0u, nextCheckInSeconds());
+    clock.currentMs = 5 * MINUTE_MS;
+    EXPECT_EQ(0u, nextCheckInSeconds());
+}
+
+// N5: correct across the 2^32 ms wrap of the internal clock.
+TEST_F(ScheduleTest, NextCheckInSecondsAcrossTheClockWrap)
+{
+    start(DAY_MS, MINUTE_MS, UINT32_MAX - 999u);
+    autoCheck(ReturnsVersion("1.2.3")); // 1000 ms before the wrap
+
+    clock.currentMs = 4000; // 5000 ms after the check
+    EXPECT_EQ(86395u, nextCheckInSeconds());
+}
+
+// N6: a manual check doesn't change it.
+TEST_F(ScheduleTest, ManualCheckDoesNotChangeNextCheckInSeconds)
+{
+    start(DAY_MS, MINUTE_MS);
+    autoCheck(ReturnsVersion("1.2.3"));
+
+    clock.currentMs = 2 * SECOND_MS;
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(FetchFails());
+    updater->checkForUpdateNow();
+    Mock::VerifyAndClearExpectations(&versionSource);
+
+    EXPECT_EQ(86398u, nextCheckInSeconds());
+}
+

@@ -211,7 +211,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - In `platformio.ini`, pass `-D OTA_RETRY_BASE_MS=${sysenv.OTA_RETRY_BASE_MS}` in `nodemcuv2-debug` only.
   - Check that the debug build succeeds both with and without the variable set.
 - [X] T029 [US3] Add a `retryBaseMs` constructor parameter to `OtaUpdater` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp`, stored but not used yet. Pass `OtaConfig::RETRY_BASE_MS` from `src/main.cpp`, and 60000 from the test fixtures in `test/test_ota_updater/test_ota_updater.cpp`.
-- [ ] T030 [US3] Backoff tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` Schedule.waitMs; FR-013, FR-017, SC-005):
+- [X] T030 [US3] Backoff tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` Schedule.waitMs; FR-013, FR-017, SC-005):
   - With a 24 h interval and a 60 s base, consecutive automatic failures wait 1, 2, 4 … 1024 min, then 24 h from the 12th failure on.
   - With a 5 min interval and a 10 s base, the cap is reached earlier.
   - After 40 or more failures there is no shift overflow, and the wait stays capped.
@@ -219,13 +219,13 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - A manual failure during a retry period increments the count without moving the next automatic check. The automatic wait after it uses the count at that moment (research R9).
   - No gap ever exceeds the interval.
   - SC-004: for outages that start at an automatic check and end at any minute up to 59, the first automatic check after the end comes no later than 35 minutes after it (24 h interval, 60 s base).
-- [ ] T031 [US3] Tests for `OtaStatus::nextCheckInSeconds` in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` Schedule.waitMs, derived `nextCheckInMs`; FR-016):
+- [X] T031 [US3] Tests for `OtaStatus::nextCheckInSeconds` in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` Schedule.waitMs, derived `nextCheckInMs`; FR-016):
   - 0 before the first check;
   - `(waitMs − elapsed) / 1000` after a check;
   - 0 when overdue;
   - correct across a wrap;
   - unchanged by status queries.
-- [ ] T032 [US3] Implement the backoff and `nextCheckInSeconds` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (`data-model.md` Schedule.waitMs, Schedule.nextCheckInMs (derived)):
+- [X] T032 [US3] Implement the backoff and `nextCheckInSeconds` in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (`data-model.md` Schedule.waitMs, Schedule.nextCheckInMs (derived)):
   - After an automatic `FetchFailed`: `waitMs = min(retryBase << (n−1), interval)`, computed without overflow. Stop doubling once the value reaches the interval, or once n − 1 ≥ 32.
   - Otherwise: `waitMs = interval`.
 

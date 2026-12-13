@@ -95,7 +95,34 @@ void OtaUpdater::tick()
     _firstCheckDone = true;
     _lastAutoCheckMs = now;
     checkForUpdate();
-    _waitMs = _checkIntervalMs;
+    _waitMs = waitAfterAutomaticCheck();
+}
+
+uint32_t OtaUpdater::waitAfterAutomaticCheck() const
+{
+    if (_lastCheck.result != CheckResult::FetchFailed)
+    {
+        return _checkIntervalMs;
+    }
+
+    // retryBase * 2^(n-1), capped at the interval. Doubled step by step in
+    // 64 bits and stopped at the cap, so no shift can overflow (FR-013, FR-017).
+    uint64_t wait = _retryBaseMs;
+    for (uint32_t i = 1; i < _lastCheck.consecutiveFailures && wait < _checkIntervalMs; ++i)
+    {
+        wait *= 2;
+    }
+    return wait < _checkIntervalMs ? static_cast<uint32_t>(wait) : _checkIntervalMs;
+}
+
+uint32_t OtaUpdater::nextCheckInMs() const
+{
+    if (!_firstCheckDone)
+    {
+        return 0;
+    }
+    const uint32_t elapsed = _clock.millis() - _lastAutoCheckMs; // wrap-safe
+    return elapsed >= _waitMs ? 0 : _waitMs - elapsed;
 }
 
 void OtaUpdater::checkForUpdateNow()
@@ -159,6 +186,7 @@ OtaStatus OtaUpdater::getUpdateStatus()
     status.lastInstall.age = ageOf(_lastInstall.result != LastInstallResult::None, _lastInstallAtMs);
     status.lastCheck = _lastCheck;
     status.lastCheck.age = ageOf(_lastCheck.result != CheckResult::None, _lastCheckAtMs);
+    status.nextCheckInSeconds = nextCheckInMs() / 1000;
 
     // checks whether query is successful, and if so in-place modifies status.availableVersion
     status.querySucceeded = fetchAvailableVersion(status.availableVersion);
