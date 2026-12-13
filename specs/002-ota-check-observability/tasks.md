@@ -231,7 +231,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
   T030 and T031 pass.
 - [X] T033 [US3] Test, then implement, `nextCheckInSeconds` in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`. Contract: [contracts/ota-status.md](contracts/ota-status.md).
-- [ ] T034 [P] [US3] Update the documentation:
+- [X] T034 [P] [US3] Update the documentation:
   - `README.md`: the schedule (first check at start, retries, 24 h cap) and `nextCheckInSeconds`.
   - `CLAUDE.md`: the optional `OTA_RETRY_BASE_MS` in the debug command line.
 
