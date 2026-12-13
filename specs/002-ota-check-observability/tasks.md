@@ -165,7 +165,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
   - Restore `include/ota_config.h` byte for byte; `git diff --ignore-cr-at-eol` must be empty.
   - This verifies the T005 and T006 adapter changes: the reason is visible in the status, and the three lookup durations of step 11 are recorded.
   - If a measured duration exceeds the limit in plan.md, stop and report it before opening the PR: the plan's limit is then wrong.
-- [X] T022 [US1] Push `feature/002-ota-check-observability` with an explicit refspec and open PR 1 into `develop`. Include the spec documents, and record the evidence and what was not run: no OTA update was run, because the install path is unchanged.
+- [X] T022 [US1] Push `feature/002-ota-check-observability` with an explicit refspec and open PR 1 into `develop`. Include the spec documents, and record the evidence and what was not run. (Done: PR #64; an OTA install of v0.4.0 through the new check code was run after all.)
 
 **Checkpoint**: US1 part A works on its own. MVP: the owner can see whether checks are healthy.
 
@@ -237,10 +237,10 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 ### Evidence and PR 2 (US2 + US3)
 
-- [ ] T035 [US3] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change.
-- [ ] T036 [US3] On-device check with `OTA_CHECK_INTERVAL_MS=300000 OTA_RETRY_BASE_MS=10000` and the temporary `firmware-missing.bin` URL: [quickstart.md](quickstart.md) §2 steps 1, 2, 4 and 5. Step 1 must pass in 10 of 10 starts, at least 3 of them real power cycles (SC-001). Restore `include/ota_config.h` byte for byte.
-- [ ] T037 [US3] Full OTA path, [quickstart.md](quickstart.md) §3: with the real `FIRMWARE_URL`, the debug build installs the latest GitHub release through the new first check. This verifies the T005, T006, T027 and T032 path. Record how long the install blocked.
-- [ ] T038 [US3] Push `feature/002-ota-check-schedule` with an explicit refspec and open PR 2 into `develop` with the evidence, including the OTA update from T037.
+- [X] T035 [US3] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change.
+- [X] T036 [US3] On-device check with `OTA_CHECK_INTERVAL_MS=300000 OTA_RETRY_BASE_MS=10000` and the temporary `firmware-missing.bin` URL: [quickstart.md](quickstart.md) §2 steps 1, 2, 4 and 5. Step 1 must pass in 10 of 10 starts, at least 3 of them real power cycles (SC-001). Restore `include/ota_config.h` byte for byte.
+- [X] T037 [US3] Full OTA path, [quickstart.md](quickstart.md) §3: with the real `FIRMWARE_URL`, the debug build installs the latest GitHub release through the new first check. This verifies the T005, T006, T027 and T032 path. Record how long the install blocked.
+- [X] T038 [US3] Push `feature/002-ota-check-schedule` with an explicit refspec and open PR 2 into `develop` with the evidence, including the OTA update from T037.
 
 **Checkpoint**: lamps that are only on briefly get updates, and short outages cost minutes, not days.
 
