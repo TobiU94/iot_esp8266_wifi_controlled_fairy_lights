@@ -75,8 +75,9 @@ const char *getCurrentFirmwareVersion() const;
 
 `checkForUpdate()` and `checkForUpdateIfDue()` are removed (replaced by `tick()`).
 `OtaStatus` gains `lastCheck`, `nextCheckInSeconds`, `waitingUpdate`, and per record an
-age in seconds and an optional UTC time; formatting to JSON stays in `LightWebServer`,
-the ISO 8601 formatting of a UTC time is a pure core function.
+age in seconds and an optional UTC time. The JSON is built by the pure formatter in
+`lib/OtaStatusJson/` (natively tested) and sent by `LightWebServer`; the ISO 8601
+formatting of a UTC time is a pure core function.
 
 ## Composition (`src/main.cpp`)
 

@@ -81,7 +81,7 @@ settled them.
 | VI. Tests and gates | Everything above runs in native tests with fake clocks. Each new or changed adapter has a verification record (below). | Pass |
 | VII. Labeled evidence | Each PR uses the template's evidence types (native test, firmware build, board upload, on-device check, OTA update). README updated with the new status fields. | Pass |
 | VIII. Timing discipline | `tick()` only does work when a check is due or an update waits. SNTP is asynchronous in lwIP. Wait math is wrap-safe in 32 bits; event ages use a 64-bit uptime (data model). | Pass |
-| IX. Simplicity | Two small contracts with one method each; no observer framework. `OtaUpdater` keeps one job: deciding when to check and when to install. JSON formatting stays in the web server. | Pass |
+| IX. Simplicity | Two small contracts with one method each; no observer framework. `OtaUpdater` keeps one job: deciding when to check and when to install. JSON formatting moves out of the web server's request handler into a pure formatter (`lib/OtaStatusJson/`), so it can be tested natively; the handler only sends. | Pass |
 
 ### Adapter verification records (Principle VI)
 
@@ -90,7 +90,7 @@ settled them.
 | `Esp8266VersionSource` | Returns `VersionFetch` with an error reason | Not natively testable (HTTPClient). On-device: quickstart steps 4–5, reason visible in `/ota/status`. Unverified until then. |
 | `Esp8266WallClock` | New: `configTime`, `time(nullptr)` | Not natively testable (lwIP SNTP). On-device: quickstart steps 3 and 10. Plausibility and formatting are core logic and natively tested. |
 | `RelayController` as `ILightState` | `lightsOn()` returns the commanded state | Native test in `test_relay_controller` with the HAL mock. |
-| `LightWebServer` | Status JSON gains fields | Formatting helpers natively tested where they are free of Arduino code. Buffer size pinned by a test of the largest reply. On-device: quickstart steps 1–2. |
+| `LightWebServer` | Status JSON gains fields | The JSON is built by the pure `OtaStatusJson` formatter, natively tested, with the buffer size pinned by a test of the largest reply. The handler only sends it with the status code. On-device: quickstart steps 1–2. |
 | `src/main.cpp` | Wires the new contracts, calls `tick()` | Firmware build, plus on-device quickstart §2 and §3. |
 
 ## Trajectory
@@ -110,6 +110,8 @@ PR 1: Observable checks ──> PR 2: New schedule ──> PR 3: Lights-aware in
 - `CheckRecord`: outcome, sanitized reason, consecutive failures. Manual and automatic
   checks both record; the status lookup doesn't (FR-005).
 - 64-bit uptime in the core; `agoSeconds` for `lastCheck` and `lastInstall`.
+- Refactor commit first: move the `/ota/status` JSON into the pure formatter
+  `lib/OtaStatusJson/`, pinned by tests of the `v0.4.0` output.
 - `/ota/status` gains `lastCheck` (with `at` always `null` for now). The buffer becomes
   `static`, and a test pins the largest reply.
 - README: status fields.
@@ -195,12 +197,14 @@ lib/
 ├── Esp8266Ota/
 │   ├── Esp8266VersionSource.h   # returns VersionFetch with reason
 │   └── Esp8266WallClock.h       # new: configTime / time(nullptr)
+├── OtaStatusJson/               # new: pure /ota/status formatter (moved out of LightWebServer)
 ├── RelayController/             # implements ILightState
-└── LightWebServer/              # status JSON fields, static buffer
+└── LightWebServer/              # sends the formatted status, static buffer
 src/main.cpp                     # wiring, tick()
 test/
 ├── mocks/                       # MockVersionSource (VersionFetch), MockWallClock, MockLightState
 ├── test_ota_updater/            # records, schedule, waiting update
+├── test_ota_status_json/        # new: status body, largest reply
 ├── test_utc_time/               # new: plausibility, formatting
 └── test_relay_controller/       # lightsOn()
 README.md                        # /ota/status fields, NTP, schedule
