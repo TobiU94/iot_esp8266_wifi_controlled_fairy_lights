@@ -108,6 +108,7 @@ private:
     WifiEvent tickSetupOnly();
     WifiEvent tickSearching();
     WifiEvent tickJoined();
+    WifiEvent tickLost();
 
     // Enters Joined; the first join of a boot also sets firstJoinAt.
     void enterJoined();
@@ -137,4 +138,9 @@ private:
     bool _joinedOnce = false;
     uint64_t _firstJoinAt = 0;
     uint64_t _joinedAt = 0;
+
+    uint32_t _losses = 0;
+    uint64_t _lostAt = 0;
+    bool _hasLastLoss = false;
+    uint32_t _lastLossSeconds = 0;
 };

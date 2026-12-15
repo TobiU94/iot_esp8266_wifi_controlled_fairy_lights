@@ -51,9 +51,10 @@ WifiEvent WifiSupervisor::tick()
         return tickSearching();
     case WifiPhase::Joined:
         return tickJoined();
-    default:
-        return WifiEvent{};
+    case WifiPhase::Lost:
+        return tickLost();
     }
+    return WifiEvent{};
 }
 
 bool WifiSupervisor::joinedOnce() const
@@ -77,6 +78,14 @@ ConnectionRecord WifiSupervisor::record() const
         r.hasJoinedFor = true;
         r.joinedForSeconds = (now - _joinedAt) / 1000;
     }
+    if (_phase == WifiPhase::Lost)
+    {
+        r.hasOfflineFor = true;
+        r.offlineForSeconds = (now - _lostAt) / 1000;
+    }
+    r.losses = _losses;
+    r.hasLastLoss = _hasLastLoss;
+    r.lastLossSeconds = _lastLossSeconds;
     return r;
 }
 
@@ -196,7 +205,37 @@ WifiEvent WifiSupervisor::tickSearching()
 
 WifiEvent WifiSupervisor::tickJoined()
 {
-    return WifiEvent{};
+    WifiEvent event;
+    if (!_station.isJoined())
+    {
+        // Lights and setup network stay as they are (FR-011). The SDK's own
+        // reconnect works first; the kicks start one interval later.
+        _phase = WifiPhase::Lost;
+        ++_losses;
+        _lostAt = _uptimeMs;
+        _lastKickAt = _uptimeMs;
+        event.type = WifiEventType::Lost;
+    }
+    return event;
+}
+
+WifiEvent WifiSupervisor::tickLost()
+{
+    WifiEvent event;
+    if (_station.isJoined())
+    {
+        const uint32_t outageSeconds = static_cast<uint32_t>((_uptimeMs - _lostAt) / 1000);
+        _hasLastLoss = true;
+        _lastLossSeconds = outageSeconds;
+        enterJoined();
+        event.type = WifiEventType::Rejoined;
+        event.outageSeconds = outageSeconds;
+    }
+    else
+    {
+        kickIfDue();
+    }
+    return event;
 }
 
 void WifiSupervisor::enterJoined()

@@ -584,4 +584,118 @@ namespace
         EXPECT_EQ(closed.type, WifiEventType::SetupClosed);
         EXPECT_EQ(closed.closeReason, SetupCloseReason::TimedOut);
     }
+
+    // ---- US3: loss and rejoin (T022) -----------------------------------
+
+    TEST_F(WifiSupervisorTest, LossIsReportedAndCounted)
+    {
+        reachJoined(); // joined at 1 s
+        countTryJoins();
+        joined = false;
+        EXPECT_EQ(tickAt(10000).type, WifiEventType::Lost);
+        ConnectionRecord r = supervisor.record();
+        EXPECT_EQ(r.phase, WifiPhase::Lost);
+        EXPECT_EQ(r.losses, 1u);
+        EXPECT_FALSE(r.hasJoinedFor);
+        EXPECT_TRUE(r.hasOfflineFor);
+        EXPECT_EQ(r.offlineForSeconds, 0u);
+        EXPECT_FALSE(r.hasLastLoss);
+
+        tickAt(55000);
+        r = supervisor.record();
+        EXPECT_EQ(r.offlineForSeconds, 45u);
+    }
+
+    TEST_F(WifiSupervisorTest, LostKicksOncePerRetryIntervalAndNeverOpensSetupNetwork)
+    {
+        reachJoined();
+        joined = false;
+        tickAt(10000); // Lost
+        countTryJoins(); // the StrictMock fails on any open()
+        for (uint32_t t = 10100; t <= 10000 + 20 * RETRY_MS; t += 100)
+        {
+            EXPECT_EQ(tickAt(t).type, WifiEventType::None);
+        }
+        EXPECT_EQ(tryJoinCalls, 20);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::Lost);
+    }
+
+    TEST_F(WifiSupervisorTest, RejoinReportsTheOutageAndRestartsJoinedFor)
+    {
+        reachJoined();
+        countTryJoins();
+        joined = false;
+        tickAt(10000); // Lost
+        tickAt(300000);
+        joined = true;
+        const WifiEvent rejoined = tickAt(610000);
+        EXPECT_EQ(rejoined.type, WifiEventType::Rejoined);
+        EXPECT_EQ(rejoined.outageSeconds, 600u);
+
+        const ConnectionRecord r = supervisor.record();
+        EXPECT_EQ(r.phase, WifiPhase::Joined);
+        EXPECT_TRUE(r.hasLastLoss);
+        EXPECT_EQ(r.lastLossSeconds, 600u);
+        EXPECT_TRUE(r.hasJoinedFor);
+        EXPECT_EQ(r.joinedForSeconds, 0u);
+        EXPECT_FALSE(r.hasOfflineFor);
+        EXPECT_EQ(r.firstJoinAfterSeconds, 1u); // the first join, not the rejoin
+        EXPECT_EQ(r.losses, 1u);
+    }
+
+    TEST_F(WifiSupervisorTest, SecondLossCountsAndReplacesTheLastLoss)
+    {
+        reachJoined();
+        countTryJoins();
+        joined = false;
+        tickAt(10000);
+        joined = true;
+        tickAt(610000); // 600 s outage
+        joined = false;
+        tickAt(700000);
+        joined = true;
+        tickAt(790000); // 90 s outage
+
+        const ConnectionRecord r = supervisor.record();
+        EXPECT_EQ(r.losses, 2u);
+        EXPECT_EQ(r.lastLossSeconds, 90u);
+    }
+
+    // ---- US3: nothing else is touched (T023) ---------------------------
+
+    // A whole loss-and-rejoin cycle makes only the expected calls: the
+    // StrictMocks fail on anything else. The supervisor can't switch the
+    // lights at all: the relay is not among its dependencies, and from T039
+    // on it only reads ILightState (FR-011).
+    TEST_F(WifiSupervisorTest, LossAndRejoinMakeOnlyTheExpectedCalls)
+    {
+        reachJoined();
+        EXPECT_CALL(portal, open()).Times(0);
+        EXPECT_CALL(portal, close()).Times(0);
+        EXPECT_CALL(portal, process()).Times(0);
+        EXPECT_CALL(station, tryJoin()).Times(3);
+        joined = false;
+        tickAt(10000); // Lost
+        for (uint32_t t = 10500; t <= 10000 + 3 * RETRY_MS; t += 500)
+        {
+            tickAt(t);
+        }
+        joined = true;
+        EXPECT_EQ(tickAt(10000 + 3 * RETRY_MS + 100).type, WifiEventType::Rejoined);
+    }
+
+    // ---- US3: brief drop (T024) ----------------------------------------
+
+    TEST_F(WifiSupervisorTest, OneTickDropCountsAsALoss)
+    {
+        reachJoined();
+        joined = false;
+        EXPECT_EQ(tickAt(10000).type, WifiEventType::Lost);
+        joined = true;
+        const WifiEvent rejoined = tickAt(10010);
+        EXPECT_EQ(rejoined.type, WifiEventType::Rejoined);
+        EXPECT_EQ(rejoined.outageSeconds, 0u);
+        EXPECT_EQ(supervisor.record().losses, 1u);
+        EXPECT_EQ(supervisor.record().lastLossSeconds, 0u);
+    }
 }
