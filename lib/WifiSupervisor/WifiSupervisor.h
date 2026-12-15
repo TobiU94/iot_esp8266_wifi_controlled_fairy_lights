@@ -105,11 +105,15 @@ private:
 
     WifiEvent tickFirstAttempt();
     WifiEvent tickSetupWindow();
+    WifiEvent tickSetupOnly();
     WifiEvent tickSearching();
     WifiEvent tickJoined();
 
     // Enters Joined; the first join of a boot also sets firstJoinAt.
     void enterJoined();
+    // Closes the setup network because the lamp joined: SetupClosed now,
+    // Joined on the next tick (data-model.md "WifiEvent").
+    WifiEvent closeSetupJoined(SetupCloseReason reason);
 
     IWifiStation &_station;
     ISetupPortal &_portal;
@@ -117,6 +121,10 @@ private:
     const WifiTimes _times;
 
     WifiPhase _phase = WifiPhase::FirstAttempt;
+
+    // An event held back for the next tick, which then does nothing else:
+    // one event per tick.
+    WifiEvent _pending;
 
     // Uptime since begin(), in ms, as in OtaUpdater; all "…At" values below
     // are points on it.

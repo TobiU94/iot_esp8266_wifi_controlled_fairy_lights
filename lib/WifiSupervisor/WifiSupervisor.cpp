@@ -13,13 +13,31 @@ void WifiSupervisor::begin()
     _lastSeenMs = _clock.millis();
     _uptimeMs = 0;
 
-    _phase = WifiPhase::FirstAttempt;
-    kickNow();
+    if (_station.hasSavedNetwork())
+    {
+        _phase = WifiPhase::FirstAttempt;
+        kickNow();
+    }
+    else
+    {
+        // Nothing to join: the setup network stays open until details are
+        // submitted (FR-005).
+        _phase = WifiPhase::SetupOnly;
+        _portal.open();
+        _pending.type = WifiEventType::SetupOpened;
+    }
 }
 
 WifiEvent WifiSupervisor::tick()
 {
     refreshUptime();
+
+    if (_pending.type != WifiEventType::None)
+    {
+        const WifiEvent event = _pending;
+        _pending = WifiEvent{};
+        return event;
+    }
 
     switch (_phase)
     {
@@ -27,6 +45,8 @@ WifiEvent WifiSupervisor::tick()
         return tickFirstAttempt();
     case WifiPhase::SetupWindow:
         return tickSetupWindow();
+    case WifiPhase::SetupOnly:
+        return tickSetupOnly();
     case WifiPhase::Searching:
         return tickSearching();
     case WifiPhase::Joined:
@@ -108,9 +128,25 @@ WifiEvent WifiSupervisor::tickFirstAttempt()
 WifiEvent WifiSupervisor::tickSetupWindow()
 {
     WifiEvent event;
-    _portal.process();
-    if (_uptimeMs - _windowStartAt >= _times.portalWindowMs)
+    const PortalResult result = _portal.process();
+    if (result == PortalResult::NewNetworkJoined)
     {
+        event = closeSetupJoined(SetupCloseReason::NewNetworkJoined);
+    }
+    else if (result == PortalResult::NewNetworkFailed)
+    {
+        // The old network is back in place and the setup network still
+        // open; give the owner a full window for another try (FR-009).
+        _windowStartAt = _uptimeMs;
+        event.type = WifiEventType::NewNetworkFailed;
+    }
+    else if (_station.isJoined())
+    {
+        event = closeSetupJoined(SetupCloseReason::SavedNetworkBack);
+    }
+    else if (_uptimeMs - _windowStartAt >= _times.portalWindowMs)
+    {
+        // A device on the setup network doesn't delay this (FR-008).
         _portal.close();
         _phase = WifiPhase::Searching;
         // Closing the setup network can change the radio's mode; start a
@@ -118,6 +154,27 @@ WifiEvent WifiSupervisor::tickSetupWindow()
         kickNow();
         event.type = WifiEventType::SetupClosed;
         event.closeReason = SetupCloseReason::TimedOut;
+    }
+    else if (!_portal.hasClient())
+    {
+        // No kick while a device is on the setup network: the station's
+        // search can move the radio's channel and drop it (research R3).
+        kickIfDue();
+    }
+    return event;
+}
+
+WifiEvent WifiSupervisor::tickSetupOnly()
+{
+    WifiEvent event;
+    const PortalResult result = _portal.process();
+    if (result == PortalResult::NewNetworkJoined)
+    {
+        event = closeSetupJoined(SetupCloseReason::NewNetworkJoined);
+    }
+    else if (result == PortalResult::NewNetworkFailed)
+    {
+        event.type = WifiEventType::NewNetworkFailed;
     }
     return event;
 }
@@ -151,4 +208,16 @@ void WifiSupervisor::enterJoined()
         _joinedOnce = true;
         _firstJoinAt = _uptimeMs;
     }
+}
+
+WifiEvent WifiSupervisor::closeSetupJoined(SetupCloseReason reason)
+{
+    _portal.close();
+    enterJoined();
+    _pending.type = WifiEventType::Joined;
+
+    WifiEvent event;
+    event.type = WifiEventType::SetupClosed;
+    event.closeReason = reason;
+    return event;
 }

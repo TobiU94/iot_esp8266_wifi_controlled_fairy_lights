@@ -321,4 +321,267 @@ namespace
         }
         EXPECT_TRUE(supervisor.joinedOnce());
     }
+
+    // ---- US2: no saved network (T017) ----------------------------------
+
+    TEST_F(WifiSupervisorTest, NoSavedNetworkOpensSetupNetworkAtOnceAndNeverJoins)
+    {
+        savedNetwork = false;
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(station, tryJoin()).Times(0);
+        beginAt(0);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::SetupOnly);
+        EXPECT_EQ(tickAt(10).type, WifiEventType::SetupOpened);
+    }
+
+    TEST_F(WifiSupervisorTest, SetupOnlyStaysOpenWithoutLimit)
+    {
+        savedNetwork = false;
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, close()).Times(0);
+        EXPECT_CALL(station, tryJoin()).Times(0);
+        int processCalls = 0;
+        EXPECT_CALL(portal, process()).WillRepeatedly([&processCalls] {
+            ++processCalls;
+            return PortalResult::Idle;
+        });
+        beginAt(0);
+        tickAt(10); // SetupOpened
+        int ticks = 0;
+        for (uint32_t t = 60000; t <= 24 * HOUR_MS; t += 60000)
+        {
+            EXPECT_EQ(tickAt(t).type, WifiEventType::None);
+            ++ticks;
+        }
+        EXPECT_EQ(processCalls, ticks);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::SetupOnly);
+    }
+
+    TEST_F(WifiSupervisorTest, SetupOnlyNewNetworkJoinedClosesThenReportsJoined)
+    {
+        savedNetwork = false;
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process()).WillOnce([this] {
+            savedNetwork = true; // contract: saved and joined
+            joined = true;
+            return PortalResult::NewNetworkJoined;
+        });
+        EXPECT_CALL(portal, close()).Times(1);
+        beginAt(0);
+        tickAt(10); // SetupOpened
+
+        const WifiEvent closed = tickAt(20000);
+        EXPECT_EQ(closed.type, WifiEventType::SetupClosed);
+        EXPECT_EQ(closed.closeReason, SetupCloseReason::NewNetworkJoined);
+        EXPECT_EQ(tickAt(20010).type, WifiEventType::Joined);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::Joined);
+        EXPECT_TRUE(supervisor.joinedOnce());
+        EXPECT_EQ(supervisor.record().firstJoinAfterSeconds, 20u);
+        EXPECT_EQ(tickAt(20020).type, WifiEventType::None);
+    }
+
+    TEST_F(WifiSupervisorTest, SetupOnlyNewNetworkFailedKeepsItOpen)
+    {
+        savedNetwork = false;
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, close()).Times(0);
+        EXPECT_CALL(portal, process())
+            .WillOnce(Return(PortalResult::NewNetworkFailed))
+            .WillRepeatedly(Return(PortalResult::Idle));
+        beginAt(0);
+        tickAt(10); // SetupOpened
+        EXPECT_EQ(tickAt(20000).type, WifiEventType::NewNetworkFailed);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::SetupOnly);
+        EXPECT_EQ(tickAt(HOUR_MS).type, WifiEventType::None);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::SetupOnly);
+    }
+
+    // ---- US2: the setup window (T018) ----------------------------------
+
+    TEST_F(WifiSupervisorTest, FirstAttemptFailureOpensTheSetupWindow)
+    {
+        EXPECT_CALL(station, tryJoin()).Times(1);
+        EXPECT_CALL(portal, open()).Times(1);
+        beginAt(0);
+        EXPECT_EQ(tickAt(FIRST_ATTEMPT_MS).type, WifiEventType::SetupOpened);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::SetupWindow);
+    }
+
+    TEST_F(WifiSupervisorTest, SetupWindowServesThePagesOnEveryTick)
+    {
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process()).Times(5).WillRepeatedly(Return(PortalResult::Idle));
+        countTryJoins();
+        beginAt(0);
+        tickAt(FIRST_ATTEMPT_MS);
+        for (uint32_t i = 1; i <= 5; ++i)
+        {
+            tickAt(FIRST_ATTEMPT_MS + i * 10);
+        }
+    }
+
+    TEST_F(WifiSupervisorTest, SetupWindowClosesExactlyAtPortalWindowMs)
+    {
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process()).WillRepeatedly(Return(PortalResult::Idle));
+        countTryJoins();
+        beginAt(0);
+        tickAt(FIRST_ATTEMPT_MS);
+        EXPECT_EQ(tickAt(FIRST_ATTEMPT_MS + WINDOW_MS - 1).type, WifiEventType::None);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::SetupWindow);
+
+        EXPECT_CALL(portal, close()).Times(1);
+        const WifiEvent closed = tickAt(FIRST_ATTEMPT_MS + WINDOW_MS);
+        EXPECT_EQ(closed.type, WifiEventType::SetupClosed);
+        EXPECT_EQ(closed.closeReason, SetupCloseReason::TimedOut);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::Searching);
+    }
+
+    TEST_F(WifiSupervisorTest, SetupWindowNeverOpensTwicePerBoot)
+    {
+        reachSearching(); // the StrictMock now fails on any open()
+        countTryJoins();
+        const uint32_t from = FIRST_ATTEMPT_MS + WINDOW_MS;
+        for (uint32_t t = from; t <= from + 10 * WINDOW_MS; t += 100)
+        {
+            tickAt(t);
+        }
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::Searching);
+    }
+
+    TEST_F(WifiSupervisorTest, SetupWindowKicksTheSavedNetworkEveryRetryInterval)
+    {
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process()).WillRepeatedly(Return(PortalResult::Idle));
+        EXPECT_CALL(station, tryJoin()).Times(1); // at begin()
+        beginAt(0);
+        tickAt(FIRST_ATTEMPT_MS);
+        Mock::VerifyAndClearExpectations(&station);
+        allowReads();
+        countTryJoins();
+        for (uint32_t t = FIRST_ATTEMPT_MS + 100; t < FIRST_ATTEMPT_MS + WINDOW_MS; t += 100)
+        {
+            tickAt(t);
+        }
+        EXPECT_EQ(tryJoinCalls, static_cast<int>(WINDOW_MS / RETRY_MS) - 1);
+    }
+
+    // ---- US2: the saved network during the window (T019) ---------------
+
+    TEST_F(WifiSupervisorTest, SavedNetworkBackClosesTheSetupWindowThenReportsJoined)
+    {
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process()).WillRepeatedly(Return(PortalResult::Idle));
+        countTryJoins();
+        beginAt(0);
+        tickAt(FIRST_ATTEMPT_MS);
+
+        EXPECT_CALL(portal, close()).Times(1);
+        joined = true;
+        const WifiEvent closed = tickAt(FIRST_ATTEMPT_MS + 4000);
+        EXPECT_EQ(closed.type, WifiEventType::SetupClosed);
+        EXPECT_EQ(closed.closeReason, SetupCloseReason::SavedNetworkBack);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::Joined);
+        EXPECT_EQ(tickAt(FIRST_ATTEMPT_MS + 4010).type, WifiEventType::Joined);
+        EXPECT_TRUE(supervisor.joinedOnce());
+        EXPECT_EQ(tickAt(FIRST_ATTEMPT_MS + 4020).type, WifiEventType::None);
+    }
+
+    // A device on the setup network pauses the kicks (research R3) but never
+    // extends the window (FR-008).
+    TEST_F(WifiSupervisorTest, ConnectedDevicePausesKicksButNotTheClose)
+    {
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process()).WillRepeatedly(Return(PortalResult::Idle));
+        EXPECT_CALL(station, tryJoin()).Times(1); // at begin()
+        beginAt(0);
+        tickAt(FIRST_ATTEMPT_MS);
+        Mock::VerifyAndClearExpectations(&station);
+        allowReads();
+        client = true;
+        EXPECT_CALL(station, tryJoin()).Times(0);
+        for (uint32_t t = FIRST_ATTEMPT_MS + 100; t < FIRST_ATTEMPT_MS + WINDOW_MS; t += 100)
+        {
+            tickAt(t);
+        }
+        Mock::VerifyAndClearExpectations(&station);
+        allowReads();
+
+        EXPECT_CALL(station, tryJoin()).Times(1); // the join started at the close
+        EXPECT_CALL(portal, close()).Times(1);
+        const WifiEvent closed = tickAt(FIRST_ATTEMPT_MS + WINDOW_MS);
+        EXPECT_EQ(closed.type, WifiEventType::SetupClosed);
+        EXPECT_EQ(closed.closeReason, SetupCloseReason::TimedOut);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::Searching);
+    }
+
+    TEST_F(WifiSupervisorTest, ConnectedDeviceDoesNotStopTheSavedNetworkJoin)
+    {
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process()).WillRepeatedly(Return(PortalResult::Idle));
+        countTryJoins();
+        beginAt(0);
+        tickAt(FIRST_ATTEMPT_MS);
+        client = true;
+        joined = true;
+        EXPECT_CALL(portal, close()).Times(1);
+        const WifiEvent closed = tickAt(FIRST_ATTEMPT_MS + 500);
+        EXPECT_EQ(closed.closeReason, SetupCloseReason::SavedNetworkBack);
+        EXPECT_EQ(tickAt(FIRST_ATTEMPT_MS + 510).type, WifiEventType::Joined);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::Joined);
+    }
+
+    // ---- US2: submitted details (T020) ---------------------------------
+
+    TEST_F(WifiSupervisorTest, SetupWindowNewNetworkJoinedClosesThenReportsJoined)
+    {
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process())
+            .WillOnce(Return(PortalResult::Idle))
+            .WillOnce([this] {
+                joined = true; // contract: saved and joined
+                return PortalResult::NewNetworkJoined;
+            });
+        countTryJoins();
+        beginAt(0);
+        tickAt(FIRST_ATTEMPT_MS);
+        tickAt(FIRST_ATTEMPT_MS + 100);
+
+        EXPECT_CALL(portal, close()).Times(1);
+        const WifiEvent closed = tickAt(FIRST_ATTEMPT_MS + 200);
+        EXPECT_EQ(closed.type, WifiEventType::SetupClosed);
+        EXPECT_EQ(closed.closeReason, SetupCloseReason::NewNetworkJoined);
+        EXPECT_EQ(tickAt(FIRST_ATTEMPT_MS + 300).type, WifiEventType::Joined);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::Joined);
+    }
+
+    TEST_F(WifiSupervisorTest, SetupWindowNewNetworkFailedRestartsTheWindow)
+    {
+        EXPECT_CALL(portal, open()).Times(1); // never reopened
+        const uint32_t failedAt = FIRST_ATTEMPT_MS + 8000;
+        EXPECT_CALL(portal, process())
+            .WillRepeatedly(Return(PortalResult::Idle));
+        countTryJoins();
+        beginAt(0);
+        tickAt(FIRST_ATTEMPT_MS);
+        tickAt(failedAt - 100);
+
+        EXPECT_CALL(portal, process())
+            .WillOnce(Return(PortalResult::NewNetworkFailed))
+            .WillRepeatedly(Return(PortalResult::Idle));
+        EXPECT_EQ(tickAt(failedAt).type, WifiEventType::NewNetworkFailed);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::SetupWindow);
+
+        EXPECT_CALL(portal, close()).Times(0);
+        EXPECT_EQ(tickAt(FIRST_ATTEMPT_MS + WINDOW_MS).type, WifiEventType::None);
+        EXPECT_EQ(tickAt(failedAt + WINDOW_MS - 1).type, WifiEventType::None);
+        Mock::VerifyAndClearExpectations(&portal);
+        allowReads();
+
+        EXPECT_CALL(portal, process()).WillRepeatedly(Return(PortalResult::Idle));
+        EXPECT_CALL(portal, close()).Times(1);
+        const WifiEvent closed = tickAt(failedAt + WINDOW_MS);
+        EXPECT_EQ(closed.type, WifiEventType::SetupClosed);
+        EXPECT_EQ(closed.closeReason, SetupCloseReason::TimedOut);
+    }
 }
