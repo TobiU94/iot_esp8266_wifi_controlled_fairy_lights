@@ -53,26 +53,27 @@ namespace
 
     // The "lastCheck" object; values as written into the JSON.
     std::string checkObject(const std::string &result, const std::string &error,
-                            const std::string &failures, const std::string &agoSeconds)
+                            const std::string &failures, const std::string &agoSeconds,
+                            const std::string &at = "null")
     {
         return "  \"lastCheck\": {\n"
                "    \"result\": \"" + result + "\",\n"
                "    \"error\": " + error + ",\n"
                "    \"consecutiveFailures\": " + failures + ",\n"
                "    \"agoSeconds\": " + agoSeconds + ",\n"
-               "    \"at\": null\n"
+               "    \"at\": " + at + "\n"
                "  },\n";
     }
 
     // The "lastInstall" object; values as written into the JSON.
     std::string installObject(const std::string &result, const std::string &error,
-                              const std::string &agoSeconds)
+                              const std::string &agoSeconds, const std::string &at = "null")
     {
         return "  \"lastInstall\": {\n"
                "    \"result\": \"" + result + "\",\n"
                "    \"error\": " + error + ",\n"
                "    \"agoSeconds\": " + agoSeconds + ",\n"
-               "    \"at\": null\n"
+               "    \"at\": " + at + "\n"
                "  },\n";
     }
 
@@ -223,6 +224,37 @@ TEST(OtaStatusJsonTest, FailedFetchCarriesItsReasonAndFailureCount)
                    checkObject("fetchFailed", "\"connection refused\"", "3", "0"), NO_INSTALL));
 }
 
+// ---- at: UTC time of each event (FR-008, FR-010) ----------------------------
+
+TEST(OtaStatusJsonTest, EventTimesAreWrittenAsIsoUtc)
+{
+    OtaStatus status = makeStatus("0.4.0", "0.4.0", true, true, false);
+    status.lastCheck.result = CheckResult::UpToDate;
+    status.lastCheck.age = ago(8);
+    status.lastCheck.age.atKnown = true;
+    status.lastCheck.age.atEpochSeconds = 1797182455; // 2026-12-13T17:20:55Z
+    status.lastInstall.result = LastInstallResult::Failed;
+    status.lastInstall.error = "File Not Found (404)";
+    status.lastInstall.age = ago(3600);
+    status.lastInstall.age.atKnown = true;
+    status.lastInstall.age.atEpochSeconds = 1797178863; // 2026-12-13T16:21:03Z
+
+    EXPECT_EQ(format(status),
+              body("\"0.4.0\"", "true", "false",
+                   checkObject("upToDate", "null", "0", "8", "\"2026-12-13T17:20:55Z\""),
+                   installObject("failed", "\"File Not Found (404)\"", "3600", "\"2026-12-13T16:21:03Z\"")));
+}
+
+TEST(OtaStatusJsonTest, EventTimeIsNullWhileUnknown)
+{
+    OtaStatus status = makeStatus("0.4.0", "0.4.0", true, true, false);
+    status.lastCheck.result = CheckResult::UpToDate;
+    status.lastCheck.age = ago(8); // atKnown false
+
+    EXPECT_EQ(format(status),
+              body("\"0.4.0\"", "true", "false", checkObject("upToDate", "null", "0", "8", "null"), NO_INSTALL));
+}
+
 // ---- nextCheckInSeconds (FR-016) -------------------------------------------
 
 TEST(OtaStatusJsonTest, NextCheckInSecondsIsWritten)
@@ -266,9 +298,13 @@ TEST(OtaStatusJsonTest, LargestReplyFits)
     status.lastCheck.error = std::string(MAX_REPORTED_ERROR_LENGTH, 'e');
     status.lastCheck.consecutiveFailures = UINT32_MAX;
     status.lastCheck.age = ago(UINT64_MAX);
+    status.lastCheck.age.atKnown = true;
+    status.lastCheck.age.atEpochSeconds = 253402300799; // 9999-12-31T23:59:59Z
     status.lastInstall.result = LastInstallResult::Failed;
     status.lastInstall.error = std::string(MAX_REPORTED_ERROR_LENGTH, 'e');
     status.lastInstall.age = ago(UINT64_MAX);
+    status.lastInstall.age.atKnown = true;
+    status.lastInstall.age.atEpochSeconds = 253402300799;
     status.nextCheckInSeconds = UINT32_MAX;
     status.waitingUpdate.waiting = true;
     status.waitingUpdate.version = std::string(ReleaseVersion::MAX_LENGTH, '2');
@@ -281,6 +317,7 @@ TEST(OtaStatusJsonTest, LargestReplyFits)
     EXPECT_NE(nullptr, strstr(buffer, "\"agoSeconds\": 18446744073709551615"));
     EXPECT_NE(nullptr, strstr(buffer, "\"consecutiveFailures\": 4294967295"));
     EXPECT_NE(nullptr, strstr(buffer, "\"nextCheckInSeconds\": 4294967295,"));
+    EXPECT_NE(nullptr, strstr(buffer, "\"at\": \"9999-12-31T23:59:59Z\""));
     EXPECT_NE(nullptr, strstr(buffer, ("\"waitingUpdate\": {\"version\": \"" + status.waitingUpdate.version + "\"}").c_str()));
     ASSERT_TRUE(formatOtaStatusJson(failedFetch, buffer, sizeof(buffer)));
 }

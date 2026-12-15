@@ -311,9 +311,9 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 **Independent Test**: Reset the lamp and wait about a minute. Expected: both `at` fields show a plausible UTC time. With NTP blocked, they are `null`, and everything else works as fast as before.
 
-- [ ] T054 [US1] After PR 3 is merged, create `feature/002-real-time` from the current `develop`.
-- [ ] T055 [P] [US1] Add `IWallClock` to `lib/OtaUpdater/OtaDependencies.h` per [contracts/core-boundaries.md](contracts/core-boundaries.md#new-iwallclock-research-r4-r5). Add `FakeWallClock` (public `bool known = false; int64_t epochSeconds = 0;`) to `test/mocks/MockOtaDependencies.h`.
-- [ ] T056 [P] [US1] Tests in the new `test/test_utc_time/test_utc_time.cpp` for pure functions declared in the new `lib/OtaUpdater/UtcTime.h`, with stubs.
+- [X] T054 [US1] After PR 3 is merged, create `feature/002-real-time` from the current `develop`.
+- [X] T055 [P] [US1] Add `IWallClock` to `lib/OtaUpdater/OtaDependencies.h` per [contracts/core-boundaries.md](contracts/core-boundaries.md#new-iwallclock-research-r4-r5). Add `FakeWallClock` (public `bool known = false; int64_t epochSeconds = 0;`) to `test/mocks/MockOtaDependencies.h`.
+- [X] T056 [P] [US1] Tests in the new `test/test_utc_time/test_utc_time.cpp` for pure functions declared in the new `lib/OtaUpdater/UtcTime.h`, with stubs.
   - `formatUtcIso(int64_t epochSeconds, char (&out)[21])`:
     - 0 → `1970-01-01T00:00:00Z`;
     - 1797120000 → `2026-12-13T00:00:00Z`;
@@ -324,28 +324,28 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
     - `2026-12-13T01:29:21` parses;
     - `19700101-101010`, `Dec 13 2026 10:00:00`, the empty string, and out-of-range fields don't.
   - `plausibilityFloor(const char *buildTimestamp)`: the parsed build time, else 1797120000.
-- [ ] T057 [US1] Implement `lib/OtaUpdater/UtcTime.cpp` with days-from-civil arithmetic, without `gmtime()` (research R4, R5). T056 passes.
-- [ ] T058 [US1] Tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` TimeReference; FR-008, FR-010):
+- [X] T057 [US1] Implement `lib/OtaUpdater/UtcTime.cpp` with days-from-civil arithmetic, without `gmtime()` (research R4, R5). T056 passes.
+- [X] T058 [US1] Tests in `test/test_ota_updater/test_ota_updater.cpp` (`data-model.md` TimeReference; FR-008, FR-010):
   - the UTC time is unknown while `FakeWallClock` isn't `known`, or is below the floor;
   - once known, the event time = `utcNow − agoSeconds`, for both records, including events that happened before the time became known;
   - no time for records without an event.
-- [ ] T059 [US1] Add `IWallClock &` to the `OtaUpdater` constructor in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (`data-model.md` TimeReference.atUtc (derived)):
+- [X] T059 [US1] Add `IWallClock &` to the `OtaUpdater` constructor in `lib/OtaUpdater/OtaUpdater.h` and `.cpp` (`data-model.md` TimeReference.atUtc (derived)):
   - the floor comes from `BuildInfo::buildTimestamp` via `plausibilityFloor()`;
   - the status carries an optional event epoch per record;
   - update the fixtures in `test/test_ota_updater/test_ota_updater.cpp`.
 
   T058 passes.
-- [ ] T060 [US1] Test, then implement, the `at` strings, or `null`, for `lastCheck` and `lastInstall` in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`.
-- [ ] T061 [US1] Create the adapter `Esp8266WallClock` in the new `lib/Esp8266Ota/Esp8266WallClock.h` and `.cpp`:
+- [X] T060 [US1] Test, then implement, the `at` strings, or `null`, for `lastCheck` and `lastInstall` in the status body: `test/test_ota_status_json/test_ota_status_json.cpp`, `lib/OtaStatusJson/OtaStatusJson.cpp`. Update the largest-reply test and `BUFFER_SIZE`.
+- [X] T061 [US1] Create the adapter `Esp8266WallClock` in the new `lib/Esp8266Ota/Esp8266WallClock.h` and `.cpp`:
   - `begin()` calls `configTime(0, 0, "pool.ntp.org", "time.google.com")`;
   - `utcNow()` reads `time(nullptr)` and returns `false` while it is 0;
   - neither blocks.
 
   In `src/main.cpp`, call `begin()` after `autoConnect()` and inject the adapter into `OtaUpdater`. It is unverified until T065.
-- [ ] T062 [P] [US1] Document in `README.md` the `at` fields and the outbound NTP connection (UDP 123 to `pool.ntp.org` and `time.google.com`, or the router's NTP server from DHCP) (Principle IV).
-- [ ] T063 [P] [US1] Update the architecture table in `CLAUDE.md`: contracts `IWallClock`, `ILightState` (`lib/Hal/`) and the changed `IVersionSource`; core modules `OtaStatusJson` and `UtcTime`; adapter `Esp8266WallClock` (Principle IX, single source of truth).
-- [ ] T064 [US1] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change.
-- [ ] T065 [US1] On-device check, [quickstart.md](quickstart.md) §2 steps 3 and 10. For step 10, block NTP at the router, or start the lamp with the internet down, and time `/on` and `/off` both ways (≤ 1 s, SC-007). Then the full OTA path, §3, because `setup()` changed (Principle III). Restore `include/ota_config.h`.
+- [X] T062 [P] [US1] Document in `README.md` the `at` fields and the outbound NTP connection (UDP 123 to `pool.ntp.org` and `time.google.com`, or the router's NTP server from DHCP) (Principle IV).
+- [X] T063 [P] [US1] Update the architecture table in `CLAUDE.md`: contracts `IWallClock`, `ILightState` (`lib/Hal/`) and the changed `IVersionSource`; core modules `OtaStatusJson` and `UtcTime`; adapter `Esp8266WallClock` (Principle IX, single source of truth).
+- [X] T064 [US1] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change. (Done 2026-12-14: 226/226 native tests, release build and actionlint pass, no project warnings. Against `develop` 69e1b7e: flash +2,134 B (496,867 → 499,001, 47.8 %), RAM +280 B (34,412 → 34,692, 42.3 %), `firmware.bin` +2,128 B (501,024 → 503,152).)
+- [X] T065 [US1] On-device check, [quickstart.md](quickstart.md) §2 steps 3 and 10. For step 10, block NTP at the router, or start the lamp with the internet down, and time `/on` and `/off` both ways (≤ 1 s, SC-007). Then the full OTA path, §3, because `setup()` changed (Principle III). Restore `include/ota_config.h`. (Done 2026-12-15 on a0c276e, evidence in PR 4: steps 3, 4, 5 pass; §3 installed v0.4.0, blocking about 26.5 s; `include/ota_config.h` restored. Step 10: `at` `null` while blocked and checks on schedule. Slow replies were equally rare with and without NTP and on `develop` (1.1–1.5 % over 1 s, up to 3 s, Wi-Fi path), so SC-007's "as with the time service reachable" holds, but not the strict 1 s for every request.)
 - [ ] T066 [US1] Push `feature/002-real-time` with an explicit refspec and open PR 4 into `develop` with the evidence.
 
 **Checkpoint**: all four stories are done on `develop`.

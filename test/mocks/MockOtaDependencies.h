@@ -44,6 +44,24 @@ public:
     }
 };
 
+// The real time as the updater sees it; a test sets `known` and
+// `epochSeconds` directly.
+class FakeWallClock : public IWallClock
+{
+public:
+    bool known = false;
+    int64_t epochSeconds = 0;
+
+    bool utcNow(int64_t &now) const override
+    {
+        if (known)
+        {
+            now = epochSeconds;
+        }
+        return known;
+    }
+};
+
 // The lights as the updater sees them; a test sets `on` directly.
 class FakeLightState : public ILightState
 {

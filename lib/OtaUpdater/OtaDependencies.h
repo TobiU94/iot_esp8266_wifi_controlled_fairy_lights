@@ -54,3 +54,15 @@ public:
 
     virtual uint32_t millis() const = 0; // uint_32_t to later match ESP8266's millis() return type
 };
+
+// The real time, if the platform has one (research R4). Separate from IClock:
+// IClock always runs, the real time arrives over the network or not at all.
+class IWallClock
+{
+public:
+    virtual ~IWallClock() = default;
+
+    // True and the UTC time in seconds since 1970 if the platform has a time;
+    // false otherwise. Plausibility is checked by the core, not here.
+    virtual bool utcNow(int64_t &epochSeconds) const = 0;
+};

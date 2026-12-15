@@ -227,7 +227,8 @@ namespace
         StrictMock<MockVersionSource> versionSource;
         StrictMock<MockFirmwareInstaller> firmwareInstaller;
         FakeClock clock;
-        FakeLightState lights; // off: automatic installs run at once
+        FakeWallClock wallClock; // no real time
+        FakeLightState lights;   // off: automatic installs run at once
 
         OtaUpdater updater{
             buildInfo,
@@ -235,6 +236,7 @@ namespace
             versionSource,
             firmwareInstaller,
             clock,
+            wallClock,
             lights,
             CHECK_INTERVAL_MS,
             RETRY_BASE_MS};
@@ -1111,7 +1113,8 @@ namespace
         StrictMock<MockVersionSource> versionSource;
         StrictMock<MockFirmwareInstaller> firmwareInstaller;
         FakeClock clock;
-        FakeLightState lights; // off: automatic installs run at once
+        FakeWallClock wallClock; // no real time
+        FakeLightState lights;   // off: automatic installs run at once
         std::unique_ptr<OtaUpdater> updater;
 
         void start(uint32_t checkIntervalMs, uint32_t retryBaseMs, uint32_t startMs = 0)
@@ -1119,7 +1122,7 @@ namespace
             clock.currentMs = startMs;
             updater = std::make_unique<OtaUpdater>(
                 buildInfo, FIRMWARE_URL, versionSource, firmwareInstaller, clock,
-                lights, checkIntervalMs, retryBaseMs);
+                wallClock, lights, checkIntervalMs, retryBaseMs);
         }
 
         // A tick() that must run an automatic check, fetching with `action`.
@@ -1552,5 +1555,79 @@ TEST_F(WaitingUpdateTest, ManualCheckWithLightsOnAndNothingWaitingInstalls)
     check(ReturnsVersion("1.2.4"), false);
 
     EXPECT_FALSE(queryStatus().waitingUpdate.waiting);
+}
+
+// ---- Real time of events (feature 002, US1 part B) --------------------------
+
+namespace
+{
+    // The fixture's build time 2026-01-01T12:00:00 is the plausibility floor.
+    constexpr int64_t BUILD_TIME = 1767268800;
+    constexpr int64_t SOME_UTC = 1797182463; // 2026-12-13T17:21:03Z
+
+    class EventTimeTest : public LastCheckTest
+    {
+    protected:
+        // A failed install at clock 0 and a later failed check at 2 s, both
+        // before any real time is known.
+        void installThenCheck()
+        {
+            checkFindingUpdate(FirmwareUpdateResult::Failed);
+            clock.currentMs = 2000;
+            check(FetchFails());
+        }
+    };
+}
+
+// T1 (FR-010): without a real time, no event has one.
+TEST_F(EventTimeTest, NoTimeWhileTheWallClockIsUnknown)
+{
+    installThenCheck();
+    clock.currentMs = 10000;
+
+    const OtaStatus status = queryStatus();
+    EXPECT_FALSE(status.lastCheck.age.atKnown);
+    EXPECT_FALSE(status.lastInstall.age.atKnown);
+    EXPECT_EQ(8u, status.lastCheck.age.agoSeconds); // the ages still count
+}
+
+// T2 (FR-010): a time before the floor (the build time) is not plausible.
+TEST_F(EventTimeTest, NoTimeBelowThePlausibilityFloor)
+{
+    installThenCheck();
+    wallClock.known = true;
+    wallClock.epochSeconds = BUILD_TIME - 1;
+
+    EXPECT_FALSE(queryStatus().lastCheck.age.atKnown);
+
+    wallClock.epochSeconds = BUILD_TIME + 3600;
+    EXPECT_TRUE(queryStatus().lastCheck.age.atKnown);
+}
+
+// T3 (FR-008): once the time is known, each event's time is the real time now
+// minus its age, also for events from before the time was known.
+TEST_F(EventTimeTest, EventTimeIsNowMinusAge)
+{
+    installThenCheck(); // install at 0 s, check at 2 s
+    clock.currentMs = 10000;
+    wallClock.known = true;
+    wallClock.epochSeconds = SOME_UTC;
+
+    const OtaStatus status = queryStatus();
+    EXPECT_TRUE(status.lastCheck.age.atKnown);
+    EXPECT_EQ(SOME_UTC - 8, status.lastCheck.age.atEpochSeconds);
+    EXPECT_TRUE(status.lastInstall.age.atKnown);
+    EXPECT_EQ(SOME_UTC - 10, status.lastInstall.age.atEpochSeconds);
+}
+
+// T4: a record without an event has no time, even with a known real time.
+TEST_F(EventTimeTest, NoTimeWithoutAnEvent)
+{
+    wallClock.known = true;
+    wallClock.epochSeconds = SOME_UTC;
+
+    const OtaStatus status = queryStatus();
+    EXPECT_FALSE(status.lastCheck.age.atKnown);
+    EXPECT_FALSE(status.lastInstall.age.atKnown);
 }
 
