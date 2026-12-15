@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "IClock.h"
+#include "ILightState.h"
 #include "WifiDependencies.h"
 
 // Where the lamp stands with its Wi-Fi (specs/004-wifi-reconnect/data-model.md
@@ -26,7 +27,8 @@ enum class WifiEventType
     Rejoined, // outageSeconds says how long the loss lasted
     SetupOpened,
     SetupClosed, // closeReason says why
-    NewNetworkFailed
+    NewNetworkFailed,
+    SelfRestart // the next tick restarts the lamp (FR-012)
 };
 
 enum class SetupCloseReason
@@ -73,13 +75,19 @@ struct WifiTimes
     uint32_t selfRestartMs;
 };
 
-// Decides when to join, when the setup network opens and closes, and keeps
-// the connection record (spec 004). Holds references it does not own. Has no
-// access to the relay: it can't switch the lights (FR-011).
+// Decides when to join, when the setup network opens and closes, when to
+// restart as a last resort, and keeps the connection record (spec 004). Holds
+// references it does not own. Only reads the lights: it can't switch them
+// (FR-011).
 class WifiSupervisor
 {
 public:
-    WifiSupervisor(IWifiStation &station, ISetupPortal &portal, const IClock &clock, WifiTimes times);
+    WifiSupervisor(IWifiStation &station,
+                   ISetupPortal &portal,
+                   IRestartControl &restart,
+                   const ILightState &lights,
+                   const IClock &clock,
+                   WifiTimes times);
 
     // Chooses the start phase. Call once, at boot.
     void begin();
@@ -110,6 +118,9 @@ private:
     WifiEvent tickJoined();
     WifiEvent tickLost();
 
+    // Offline without a break for SELF_RESTART_MS, lights off (FR-012).
+    bool selfRestartDue() const;
+
     // Enters Joined; the first join of a boot also sets firstJoinAt.
     void enterJoined();
     // Closes the setup network because the lamp joined: SetupClosed now,
@@ -118,10 +129,15 @@ private:
 
     IWifiStation &_station;
     ISetupPortal &_portal;
+    IRestartControl &_restart;
+    const ILightState &_lights;
     const IClock &_clock;
     const WifiTimes _times;
 
     WifiPhase _phase = WifiPhase::FirstAttempt;
+    bool _startedBySelfRestart = false;
+    // SelfRestart was returned; the next tick restarts.
+    bool _restartRequested = false;
 
     // An event held back for the next tick, which then does nothing else:
     // one event per tick.

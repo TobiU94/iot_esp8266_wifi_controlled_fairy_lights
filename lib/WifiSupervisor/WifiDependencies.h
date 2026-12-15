@@ -54,3 +54,17 @@ public:
     // about 22 s while submitted details are tried; never blocks otherwise.
     virtual PortalResult process() = 0;
 };
+
+// Restarting the lamp as a last resort when Wi-Fi stays away (FR-012).
+class IRestartControl
+{
+public:
+    virtual ~IRestartControl() = default;
+
+    // This boot follows restartForWifi(); false after a power-on, an OTA
+    // restart or any other reset.
+    virtual bool startedBySelfRestart() const = 0;
+
+    // Marks the reason and restarts the lamp. Does not return.
+    virtual void restartForWifi() = 0;
+};

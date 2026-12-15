@@ -18,6 +18,7 @@
 #include "Esp8266WallClock.h"
 #include "Esp8266WifiStation.h"
 #include "Esp8266SetupPortal.h"
+#include "Esp8266RestartControl.h"
 
 MDNSResponder mdns;
 
@@ -48,8 +49,12 @@ LightWebServer webServer(relay, otaUpdater, buildInfo);
 // FairyLight-Setup is open (specs/004-wifi-reconnect); the adapters do it.
 Esp8266WifiStation wifiStation;
 Esp8266SetupPortal setupPortal(wifiStation);
+Esp8266RestartControl restartControl;
+// It reads the relay (lights on?) for the self-restart rule, never switches it.
 WifiSupervisor wifiSupervisor(wifiStation,
                               setupPortal,
+                              restartControl,
+                              relay,
                               systemClock,
                               WifiTimes{WifiConfig::FIRST_ATTEMPT_MS,
                                         WifiConfig::RETRY_INTERVAL_MS,
@@ -106,6 +111,11 @@ void logWifiEvent(const WifiEvent &event)
     case WifiEventType::NewNetworkFailed:
         Serial.println("NewNetworkFailed: previous details kept; setup network stays open");
         break;
+    case WifiEventType::SelfRestart:
+        // The restart follows on the next loop() pass (FR-012).
+        Serial.println("SelfRestart: offline for the self-restart time with the lights off; restarting");
+        Serial.flush();
+        break;
     case WifiEventType::None:
         break;
     }
@@ -139,6 +149,8 @@ void setup()
     relay.begin();
 
     Serial.begin(115200);
+    restartControl.begin();
+    Serial.printf("\nstarted by self-restart: %s\n", restartControl.startedBySelfRestart() ? "yes" : "no");
     wifiStation.begin();
     wifiSupervisor.begin();
 }
