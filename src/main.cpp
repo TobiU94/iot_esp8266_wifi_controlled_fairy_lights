@@ -3,18 +3,21 @@
 #include <WiFiClient.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266mDNS.h>
-#include <WiFiManager.h>
 #include "RelayController.h"
 #include "LightWebServer.h"
 #include "Esp8266Hal.h"
 #include "OtaUpdater.h"
 #include "ota_config.h"
+#include "wifi_config.h"
 #include "BuildInfo.h"
+#include "WifiSupervisor.h"
 
 #include "Esp8266VersionSource.h"
 #include "Esp8266FirmwareInstaller.h"
 #include "Esp8266Clock.h"
 #include "Esp8266WallClock.h"
+#include "Esp8266WifiStation.h"
+#include "Esp8266SetupPortal.h"
 
 MDNSResponder mdns;
 
@@ -41,35 +44,90 @@ OtaUpdater otaUpdater(buildInfo,
 
 LightWebServer webServer(relay, otaUpdater, buildInfo);
 
-void initializeNetwork()
+// Wi-Fi: the supervisor decides when to join and when the setup network
+// FairyLight-Setup is open (specs/004-wifi-reconnect); the adapters do it.
+Esp8266WifiStation wifiStation;
+Esp8266SetupPortal setupPortal(wifiStation);
+WifiSupervisor wifiSupervisor(wifiStation,
+                              setupPortal,
+                              systemClock,
+                              WifiTimes{WifiConfig::FIRST_ATTEMPT_MS,
+                                        WifiConfig::RETRY_INTERVAL_MS,
+                                        WifiConfig::PORTAL_WINDOW_MS,
+                                        WifiConfig::SELF_RESTART_MS});
+
+bool networkServicesStarted = false;
+
+const char *closeReasonText(SetupCloseReason reason)
 {
-    // WiFiManager: tries saved credentials first;
-    // if none/failed, starts AP "FairyLight-Setup" so the user can configures
-    // his WiFi via captive portal.
-    // Credentials persist in flash across reboots.
-    Serial.begin(115200);
-    WiFiManager wifiManager;
-
-    bool connected = wifiManager.autoConnect("FairyLight-Setup");
-
-    if (!connected)
+    switch (reason)
     {
-        Serial.println("Failed to connect and timed out - restarting...");
-        delay(3000);
-        ESP.restart();
+    case SetupCloseReason::TimedOut:
+        return "TimedOut";
+    case SetupCloseReason::SavedNetworkBack:
+        return "SavedNetworkBack";
+    case SetupCloseReason::NewNetworkJoined:
+        return "NewNetworkJoined";
+    case SetupCloseReason::None:
+        break;
     }
+    return "?";
+}
 
-    // upon successful connection
-    Serial.print("Connected to ");
-    Serial.println(WiFi.SSID());
-    Serial.print("IP address: ");
-    Serial.println(WiFi.localIP());
+// Logs a Wi-Fi state change (FR-015), with the uptime in ms so times can be
+// read off the log. Network name and address, never the password.
+void logWifiEvent(const WifiEvent &event)
+{
+    if (event.type == WifiEventType::None)
+    {
+        return;
+    }
+    Serial.printf("[wifi %lu ms] ", static_cast<unsigned long>(millis()));
+    switch (event.type)
+    {
+    case WifiEventType::Joined:
+        Serial.printf("Joined \"%s\", IP ", WiFi.SSID().c_str());
+        Serial.println(WiFi.localIP());
+        break;
+    case WifiEventType::Lost:
+        Serial.println("Lost; lights unchanged, retrying");
+        break;
+    case WifiEventType::Rejoined:
+        Serial.printf("Rejoined \"%s\" after %lu s, IP ", WiFi.SSID().c_str(),
+                      static_cast<unsigned long>(event.outageSeconds));
+        Serial.println(WiFi.localIP());
+        break;
+    case WifiEventType::SetupOpened:
+        Serial.println("SetupOpened: FairyLight-Setup");
+        break;
+    case WifiEventType::SetupClosed:
+        Serial.printf("SetupClosed (%s)\n", closeReasonText(event.closeReason));
+        break;
+    case WifiEventType::NewNetworkFailed:
+        Serial.println("NewNetworkFailed: previous details kept; setup network stays open");
+        break;
+    case WifiEventType::None:
+        break;
+    }
+}
 
-    // mDNS exposes the board at http://esp8266.local
+// Starts what needs the home network, once, at the first join of a boot.
+// The setup network is closed by then and never reopens in this boot, so the
+// web server can have port 80 (research R5).
+void startNetworkServices()
+{
+    wallClock.begin(); // doesn't block, the time arrives in the background
+
+    webServer.begin();
+    Serial.println("HTTP server started");
+
+    // mDNS exposes the board at http://esp8266.local; it re-announces by
+    // itself after a rejoin (research R9)
     if (mdns.begin("esp8266", WiFi.localIP()))
     {
         Serial.println("MDNS responder started");
     }
+    networkServicesStarted = true;
 }
 
 void setup()
@@ -80,15 +138,24 @@ void setup()
     // line the pin level is set by the hardware, not the firmware (research R8).
     relay.begin();
 
-    initializeNetwork();
-    wallClock.begin(); // needs Wi-Fi; doesn't block, the time arrives in the background
-
-    webServer.begin();
-    Serial.println("HTTP server started");
+    Serial.begin(115200);
+    wifiStation.begin();
+    wifiSupervisor.begin();
 }
 
 void loop()
 {
+    logWifiEvent(wifiSupervisor.tick());
+
+    if (!wifiSupervisor.joinedOnce())
+    {
+        return; // nothing else runs before the first join of a boot
+    }
+    if (!networkServicesStarted)
+    {
+        startNetworkServices();
+    }
+
     webServer.handleClient();
     mdns.update(); // required to keep mdns responsive
 
