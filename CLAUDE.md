@@ -30,6 +30,7 @@ pio test -e native -a "--gtest_shuffle" -a "--gtest_repeat=10"   # random order;
 pio run -e nodemcuv2-release  # ESP8266 firmware build, as CI builds it
 actionlint                    # check GitHub Actions workflows (also runs as pre-push hook)
 OTA_CHECK_INTERVAL_MS=60000 pio run -e nodemcuv2-debug -t upload   # debug build needs this variable
+OTA_CHECK_INTERVAL_MS=300000 OTA_RETRY_BASE_MS=10000 pio run -e nodemcuv2-debug -t upload   # optional: first retry wait (default 60 s)
 pio device monitor --baud 115200
 ```
 
@@ -44,9 +45,9 @@ tests (constitution Principle I):
 
 | Layer | Files | Rules |
 |---|---|---|
-| Contracts | `lib/Hal/IHal.h`, `lib/OtaUpdater/OtaDependencies.h` (`IVersionSource`, `IFirmwareInstaller`, `IClock`) | Plain C++, no Arduino headers |
-| Core logic | `lib/RelayController/`, `lib/OtaUpdater/` | Depends only on contracts; `std::string`, not Arduino `String`; must compile with `-e native` |
-| Adapters | `lib/Hal/Esp8266Hal.h`, `lib/Esp8266Ota/`, `lib/LightWebServer/` | ESP8266/Arduino code; never included by native tests |
+| Contracts | `lib/Hal/IHal.h`, `lib/Hal/ILightState.h`, `lib/OtaUpdater/OtaDependencies.h` (`IVersionSource` returning `VersionFetch`, `IFirmwareInstaller`, `IClock`, `IWallClock`) | Plain C++, no Arduino headers |
+| Core logic | `lib/RelayController/`, `lib/OtaUpdater/` (with `UtcTime`), `lib/OtaStatusJson/` (the `/ota/status` body) | Depends only on contracts; `std::string`, not Arduino `String`; must compile with `-e native` |
+| Adapters | `lib/Hal/Esp8266Hal.h`, `lib/Esp8266Ota/` (`Esp8266VersionSource`, `Esp8266FirmwareInstaller`, `Esp8266Clock`, `Esp8266WallClock`), `lib/LightWebServer/` | ESP8266/Arduino code; never included by native tests |
 | Composition | `src/main.cpp` | Constructs the adapters and injects them by reference |
 | Config | `include/ota_config.h` (update URLs, check interval), `include/BuildInfo.h` (version macros) | |
 | Tests | `test/test_*/`, shared `main()` in `test/gtest_main.cpp`, doubles in `test/mocks/` | GoogleTest/GoogleMock, C++17 like the firmware; no `main()` in suites; contract mocks used as `StrictMock`, which must honor the contracts |

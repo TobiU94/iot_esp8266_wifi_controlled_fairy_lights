@@ -14,24 +14,30 @@
 #include "Esp8266VersionSource.h"
 #include "Esp8266FirmwareInstaller.h"
 #include "Esp8266Clock.h"
+#include "Esp8266WallClock.h"
 
 MDNSResponder mdns;
 
 BuildInfo buildInfo;
-Esp8266VersionSource versionSource(OtaConfig::VERSION_URL);
+Esp8266VersionSource versionSource(OtaConfig::VERSION_URL, OtaConfig::HTTP_TIMEOUT_MS);
 Esp8266FirmwareInstaller firmwareInstaller;
 Esp8266Clock systemClock; //  cannot use "clock"; Arduino.h has it's implementation, otherwise we encounter some name conflict
+Esp8266WallClock wallClock; // real time from NTP, for the times in /ota/status
 
-// instantiate the over-the-air (OTA) firmware update service
+Esp8266Hal hal;
+RelayController relay(hal, D1);
+
+// instantiate the over-the-air (OTA) firmware update service; it asks the
+// relay whether the lights are on before an automatic install
 OtaUpdater otaUpdater(buildInfo,
                       OtaConfig::FIRMWARE_URL,
                       versionSource,
                       firmwareInstaller,
                       systemClock,
-                      OtaConfig::CHECK_INTERVAL_MS);
-
-Esp8266Hal hal;
-RelayController relay(hal, D1);
+                      wallClock,
+                      relay,
+                      OtaConfig::CHECK_INTERVAL_MS,
+                      OtaConfig::RETRY_BASE_MS);
 
 LightWebServer webServer(relay, otaUpdater, buildInfo);
 
@@ -70,6 +76,7 @@ void setup()
 {
 
     initializeNetwork();
+    wallClock.begin(); // needs Wi-Fi; doesn't block, the time arrives in the background
 
     relay.begin();
 
@@ -83,5 +90,5 @@ void loop()
     mdns.update(); // required to keep mdns responsive
 
     // Check for OTA updated periodically
-    otaUpdater.checkForUpdateIfDue();
+    otaUpdater.tick();
 }

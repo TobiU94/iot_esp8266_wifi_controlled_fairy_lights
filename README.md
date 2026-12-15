@@ -48,7 +48,11 @@ By default, any PR merged to `main` without special tags will trigger a **`PATCH
 
 ### How a Lamp Decides to Install an Update
 
-Every check (every 24 hours, or `POST /ota/check-now`) reads `version.txt` from the latest GitHub release:
+A lamp checks for an update right after every start, then every 24 hours. If a check can't reach the server, the lamp retries after 1 minute, then 2, 4, 8 … minutes, never waiting longer than 24 hours; the first check that reaches the server returns it to every 24 hours. So a lamp that is only on for an evening still checks, and a short internet outage costs minutes, not a day. `POST /ota/check-now` checks at once; it doesn't move the next automatic check.
+
+An install restarts the lamp, and the lights are off after every start. So an automatic check doesn't install while the lights are on: the update **waits**, and the lamp installs it as soon as the lights are switched off (`/off`). If the lights are still on at the next automatic check and that check finds an update again, the lamp installs anyway, so an update is never held back for more than one check interval. A check that finds no update, or invalid information, drops the waiting update; a check that can't reach the server keeps it. `POST /ota/check-now` installs at once, lights on or off.
+
+Every check reads `version.txt` from the latest GitHub release:
 
 * `version.txt` must be a plain release version `MAJOR.MINOR.PATCH` (e.g. `0.2.3`). Anything else is **invalid** and never installed: an empty file, a `v` prefix, a pre-release (`-dev.42`, `-rc.1`), build metadata (`+abc`), leading zeros, or more than 32 characters.
 * A lamp running a release installs only a **strictly newer** release, compared numerically (`1.10.0` is newer than `1.9.0`). It never downgrades.
@@ -58,11 +62,25 @@ Every check (every 24 hours, or `POST /ota/check-now`) reads `version.txt` from 
 
 | Situation | Response |
 | :--- | :--- |
-| `version.txt` unreachable | HTTP 503, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastInstall": {...}}` |
-| `version.txt` invalid | HTTP 200, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastInstall": {...}}` |
-| `version.txt` valid | HTTP 200, e.g. `{"current": "0.2.2", "available": "0.2.3", "availableValid": true, "updateAvailable": true, "lastInstall": {...}}` |
+| `version.txt` unreachable | HTTP 503, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastCheck": {...}, "lastInstall": {...}, "nextCheckInSeconds": 60, "waitingUpdate": null}` |
+| `version.txt` invalid | HTTP 200, `{"current": "0.2.2", "available": null, "availableValid": false, "updateAvailable": false, "lastCheck": {...}, "lastInstall": {...}, "nextCheckInSeconds": 86395, "waitingUpdate": null}` |
+| `version.txt` valid | HTTP 200, e.g. `{"current": "0.2.2", "available": "0.2.3", "availableValid": true, "updateAvailable": true, "lastCheck": {...}, "lastInstall": {...}, "nextCheckInSeconds": 86395, "waitingUpdate": {"version": "0.2.3"}}` |
 
-`lastInstall` reports the last install attempt since the lamp started, e.g. `{"result": "failed", "error": "File Not Found (404)"}`. It is kept in RAM only and is not read live, so it shows up in the 503 response too:
+`lastCheck` and `lastInstall` are kept in RAM since the lamp started and are not read live, so they show up in the 503 response too. Looking at the status is not a check: it never changes them.
+
+`lastCheck` reports how the last check ended, automatic or `POST /ota/check-now`, e.g. `{"result": "fetchFailed", "error": "connection refused", "consecutiveFailures": 3, "agoSeconds": 95, "at": "2026-12-14T07:41:03Z"}`:
+
+| `lastCheck.result` | Meaning |
+| :--- | :--- |
+| `none` | No check since the lamp started. |
+| `fetchFailed` | `version.txt` couldn't be read (no internet, server unreachable, HTTP error). `error` holds the reason from the HTTP client, e.g. `connection refused` or `HTTP 404` (at most 64 characters, cleaned like the install error below). |
+| `invalidVersion` | `version.txt` was read but isn't a plain release version. |
+| `upToDate` | `version.txt` is valid but not an update for the running firmware. |
+| `updateFound` | An update was found; what the install did is in `lastInstall`. |
+
+`error` is `null` unless `result` is `fetchFailed`. `consecutiveFailures` counts the `fetchFailed` checks in a row and goes back to 0 with any other result. `agoSeconds` is the time since the check in whole seconds, `null` before the first check. `at` is the UTC time of the check (`YYYY-MM-DDTHH:MM:SSZ`) once the lamp knows the real time, and `null` before that or before the first check. Checks from before the time arrived get their `at` too, counted back from their age. The lamp accepts a real time only if it isn't earlier than its build time (2026-12-13 for builds without a machine-readable build time).
+
+`lastInstall` reports the last install attempt, e.g. `{"result": "failed", "error": "File Not Found (404)", "agoSeconds": 42, "at": "2026-12-14T07:41:56Z"}`:
 
 | `lastInstall.result` | Meaning |
 | :--- | :--- |
@@ -71,6 +89,17 @@ Every check (every 24 hours, or `POST /ota/check-now`) reads `version.txt` from 
 | `noUpdate` | The server answered "not modified" (HTTP 304). |
 | `succeeded` | The install finished. Normally never seen: the lamp restarts right after a successful install, which resets `lastInstall` to `none`. |
 
-`error` is `null` unless `result` is `failed`. A check that installs nothing (no newer version, invalid or unreachable `version.txt`) leaves `lastInstall` unchanged; only the next install attempt replaces it.
+`error` is `null` unless `result` is `failed`; `agoSeconds` and `at` work as in `lastCheck`. A check that installs nothing (no newer version, invalid or unreachable `version.txt`) leaves `lastInstall` unchanged; only the next install attempt replaces it.
 
-The endpoint is unauthenticated, like all endpoints of the lamp.
+`nextCheckInSeconds` is the time until the next automatic check, in whole seconds: up to 86400 after a check that reached the server, the retry wait (60, 120, 240 …) after one that didn't, and `0` when the check is due now or the lamp has just started.
+
+`waitingUpdate` is `{"version": "0.2.3"}` while an update found by an automatic check waits for the lights to be switched off, otherwise `null`. The version is the one the check found; the install downloads the newest published release at that moment, which can be later.
+
+Known limitations of installs and the lights:
+
+* **`/off` can start an install.** With an update waiting, switching the lights off starts the download, and the lamp restarts within about half a minute; it doesn't answer during that time.
+* **The lights stay off after an update restart.** This happens at the fallback install at the next automatic check, when `POST /ota/check-now` finds an update while the lights are on, and when the lights are switched on during an install that has already started. They stay off until switched on again.
+
+The lamp gets the real time over NTP: after connecting to Wi-Fi it sends UDP requests (port 123) to `pool.ntp.org` and `time.google.com`, and it may also use an NTP server the router announces (a FRITZ!Box does). The time is only used for `at`; checks and retries run on the lamp's own clock, so a lamp without NTP works the same, just with `at: null`.
+
+The endpoint is unauthenticated, like all endpoints of the lamp: anyone on the network can see the running and the published version, the check and install results with their reasons and ages, the failure count, the time until the next check, and a waiting update. None of it is secret.

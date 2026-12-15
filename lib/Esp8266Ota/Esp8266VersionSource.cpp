@@ -76,16 +76,40 @@ namespace
     };
 }
 
-Esp8266VersionSource::Esp8266VersionSource(const char *versionUrl)
-    : _versionUrl(versionUrl) {};
+Esp8266VersionSource::Esp8266VersionSource(const char *versionUrl, uint16_t timeoutMs)
+    : _versionUrl(versionUrl), _timeoutMs(timeoutMs) {};
 
-bool Esp8266VersionSource::fetchAvailableVersion(std::string &availableVersion)
+VersionFetch Esp8266VersionSource::fetchAvailableVersion()
 {
+    // The lookup blocks loop(); its duration is logged so the limit in
+    // research R11 can be checked on the lamp (quickstart step 11).
+    Serial.println("Fetching version.txt");
+    const uint32_t startMs = millis();
+
+    const VersionFetch fetch = fetchOnce();
+
+    const uint32_t durationMs = millis() - startMs;
+    if (fetch.ok)
+    {
+        Serial.printf("version.txt: ok after %u ms\n", durationMs);
+    }
+    else
+    {
+        Serial.printf("version.txt: failed (%s) after %u ms\n", fetch.error.c_str(), durationMs);
+    }
+    return fetch;
+}
+
+VersionFetch Esp8266VersionSource::fetchOnce()
+{
+    VersionFetch fetch;
+
     WiFiClientSecure client;
     client.setInsecure(); // TODO: ultimately replace by safe connection
 
     HTTPClient http;
     http.begin(client, _versionUrl);
+    http.setTimeout(_timeoutMs); // explicit HTTP waits; connect/TLS keep the TLS client's 15 s
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     http.setRedirectLimit(3);
 
@@ -93,9 +117,21 @@ bool Esp8266VersionSource::fetchAvailableVersion(std::string &availableVersion)
 
     if (httpCode != HTTP_CODE_OK)
     {
+        // Negative codes are the client's own errors (connection refused,
+        // read timeout ...); positive ones are the server's HTTP status.
+        if (httpCode < 0)
+        {
+            fetch.error = HTTPClient::errorToString(httpCode).c_str();
+        }
+        else
+        {
+            char status[sizeof("HTTP -2147483648")];
+            snprintf(status, sizeof(status), "HTTP %d", httpCode);
+            fetch.error = status;
+        }
         Serial.printf("Version request failed: HTTP %d\n", httpCode);
         http.end(); // ensure clean shutdown of HTTPClient, even if request failed
-        return false;
+        return fetch;
     }
 
     BoundedBody body;
@@ -107,10 +143,12 @@ bool Esp8266VersionSource::fetchAvailableVersion(std::string &availableVersion)
     // and the cut-off body is passed on for the core to reject.
     if (bytesRead < 0 && !body.isFull())
     {
-        Serial.printf("Version response read failed: %s\n", HTTPClient::errorToString(bytesRead).c_str());
-        return false;
+        fetch.error = HTTPClient::errorToString(bytesRead).c_str();
+        Serial.printf("Version response read failed: %s\n", fetch.error.c_str());
+        return fetch;
     }
 
-    availableVersion = body.trimmed();
-    return true;
+    fetch.ok = true;
+    fetch.version = body.trimmed();
+    return fetch;
 }
