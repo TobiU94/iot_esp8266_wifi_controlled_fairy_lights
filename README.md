@@ -110,7 +110,19 @@ The endpoint is unauthenticated, like all endpoints of the lamp: anyone on the n
 
 The lamp joins its home Wi-Fi with details entered once through its own setup network, `FairyLight-Setup` (WiFiManager). The lights are off from power-on until a command switches them on, also while the lamp waits for Wi-Fi.
 
+How the lamp finds its way back onto Wi-Fi (spec 004):
+
+* **At power-on** it tries its saved network for 30 s. If that fails, the setup network `FairyLight-Setup` opens for **5 minutes**, once per power-on, while the lamp keeps trying the saved network. It closes as soon as the saved network is back, when new details have joined, or after the 5 minutes, also with a phone connected. Submitting details that don't work keeps the old network and gives another 5 minutes.
+* **With no saved network** (a new lamp) the setup network stays open until details are entered.
+* **Afterwards** the lamp retries its saved network every 30 s, without limit, however late the router comes back.
+* **When the connection drops** while the lamp runs, the lights stay as they are and the setup network does not open. The lamp retries every 30 s and is back within about 2 minutes of the router.
+* **To enter a different network**, unplug the lamp and plug it in again while the saved network is out of reach (or turned off): the setup network then opens for 5 minutes.
+* The serial log (115200 baud) shows every change: `Joined`, `Lost`, `Rejoined` with the outage length, `SetupOpened`, `SetupClosed` with its reason. It never shows the password.
+
+Verified on a lamp: not yet. The behavior above is proven by the native tests; the on-device checks of `specs/004-wifi-reconnect/quickstart.md` §2–§5 are pending.
+
 Known limitations (current behavior):
 
-* **The setup network is open.** `FairyLight-Setup` has no password. Anyone in radio range who joins it while it is open can enter a different network for the lamp and so take control of its lights.
+* **The setup network is open.** `FairyLight-Setup` has no password. Anyone in radio range who joins it while it is open can enter a different network for the lamp and so take control of its lights. It is open only for 5 minutes after a power-on in which the saved network can't be reached, or for as long as no network is saved.
+* **Submitting details pauses the setup pages** for up to about 22 s while the lamp tries them.
 * **The relay pin before the firmware starts.** Between power-on and the start of the firmware (roughly 100–300 ms) the level of the relay pin (D1) is set by the hardware, not the firmware. Whether the relay clicks in that moment depends on the relay module.
