@@ -256,26 +256,26 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
 
 ### Types
 
-- [ ] T039 [US3] Add `IRestartControl` to `lib/WifiSupervisor/WifiDependencies.h` (contracts/core-boundaries.md), `MockRestartControl` to `test/mocks/MockWifiDependencies.h`, and the `SelfRestart` value to `WifiEventType`. Add `IRestartControl&` and `const ILightState&` to the `WifiSupervisor` constructor; add `FakeLightState` to the fixture; in `src/main.cpp` pass `relay` as the `ILightState` and a temporary stub `IRestartControl` class (returns `false`, never restarts), so the build stays green until T044.
+- [X] T039 [US3] Add `IRestartControl` to `lib/WifiSupervisor/WifiDependencies.h` (contracts/core-boundaries.md), `MockRestartControl` to `test/mocks/MockWifiDependencies.h`, and the `SelfRestart` value to `WifiEventType`. Add `IRestartControl&` and `const ILightState&` to the `WifiSupervisor` constructor; add `FakeLightState` to the fixture; in `src/main.cpp` pass `relay` as the `ILightState` and a temporary stub `IRestartControl` class (returns `false`, never restarts), so the build stays green until T044.
 
 ### Tests (write first; they must fail)
 
-- [ ] T040 [US3] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the rule (FR-012, data-model.md invariants, `Times.SELF_RESTART_MS`):
+- [X] T040 [US3] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the rule (FR-012, data-model.md invariants, `Times.SELF_RESTART_MS`):
   - Lost with the lights off: no call at `SELF_RESTART_MS - 1`; at `SELF_RESTART_MS`, that tick returns the `SelfRestart` event and calls nothing; the **next** tick calls `restartForWifi()` once (so `main.cpp` can log before the restart, which never returns).
   - Lights on: no call after 10 × `SELF_RESTART_MS`.
   - A rejoin and a new loss restart the count from the new loss.
-- [ ] T041 [US3] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the counting before the first join (clarification Q2; US1 scenario 5):
+- [X] T041 [US3] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the counting before the first join (clarification Q2; US1 scenario 5):
   - With a saved network that is never reached, the count runs from `begin()`. At `SELF_RESTART_MS`, in `Searching` after the window closed: restart.
   - No restart while in `SetupWindow`. With a test time where the window ends after `SELF_RESTART_MS`, the restart comes at the first tick after the window closed.
   - No restart ever in `SetupOnly`.
-- [ ] T042 [US3] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the start after a self-restart (`ConnectionRecord.startedBySelfRestart`):
+- [X] T042 [US3] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the start after a self-restart (`ConnectionRecord.startedBySelfRestart`):
   - `startedBySelfRestart()` true: `begin()` goes to `Searching`, `open()` is never called (StrictMock), and `record().startedBySelfRestart` is true.
   - Still offline `SELF_RESTART_MS` after boot: restart again.
 
 ### Implementation
 
-- [ ] T043 [US3] Implement the rule and the start after a self-restart in `lib/WifiSupervisor/WifiSupervisor.cpp`, until T040–T042 pass and everything else still does. Fills data-model.md `ConnectionRecord.startedBySelfRestart`.
-- [ ] T044 [P] [US3] Create `lib/Esp8266Wifi/Esp8266RestartControl.h/.cpp` (research R7):
+- [X] T043 [US3] Implement the rule and the start after a self-restart in `lib/WifiSupervisor/WifiSupervisor.cpp`, until T040–T042 pass and everything else still does. Fills data-model.md `ConnectionRecord.startedBySelfRestart`.
+- [X] T044 [P] [US3] Create `lib/Esp8266Wifi/Esp8266RestartControl.h/.cpp` (research R7):
   - read and clear an RTC user memory marker (magic word) at construction, and accept it only if `ESP.getResetInfoPtr()->reason == REASON_SOFT_RESTART`;
   - `restartForWifi()` writes the marker, then calls `ESP.restart()`.
 
