@@ -95,8 +95,38 @@ public:
     ConnectionRecord record() const;
 
 private:
+    // Adds the time since the last call to the 64-bit uptime (wrap-safe).
+    void refreshUptime();
+    // The uptime as of now, without changing anything (for record()).
+    uint64_t uptimeNow() const;
+    // Calls tryJoin() if RETRY_INTERVAL_MS passed since the last call.
+    void kickIfDue();
+    void kickNow();
+
+    WifiEvent tickFirstAttempt();
+    WifiEvent tickSetupWindow();
+    WifiEvent tickSearching();
+    WifiEvent tickJoined();
+
+    // Enters Joined; the first join of a boot also sets firstJoinAt.
+    void enterJoined();
+
     IWifiStation &_station;
     ISetupPortal &_portal;
     const IClock &_clock;
     const WifiTimes _times;
+
+    WifiPhase _phase = WifiPhase::FirstAttempt;
+
+    // Uptime since begin(), in ms, as in OtaUpdater; all "…At" values below
+    // are points on it.
+    uint64_t _uptimeMs = 0;
+    uint32_t _lastSeenMs = 0;
+
+    uint64_t _lastKickAt = 0;
+    uint64_t _windowStartAt = 0;
+
+    bool _joinedOnce = false;
+    uint64_t _firstJoinAt = 0;
+    uint64_t _joinedAt = 0;
 };
