@@ -3,6 +3,8 @@
 #include <string> // use std::string to avoid Arduino.h's String dtype; must compile natively
 #include <cstdint>
 
+#include "IClock.h" // moved to lib/Hal, shared with the Wi-Fi supervisor
+
 // Result of one lookup of the published version (version.txt).
 struct VersionFetch
 {
@@ -45,14 +47,6 @@ public:
     virtual ~IFirmwareInstaller() = default;
 
     virtual FirmwareInstallOutcome install(const char *firmwareUrl) = 0;
-};
-
-class IClock
-{
-public:
-    virtual ~IClock() = default;
-
-    virtual uint32_t millis() const = 0; // uint_32_t to later match ESP8266's millis() return type
 };
 
 // The real time, if the platform has one (research R4). Separate from IClock:
