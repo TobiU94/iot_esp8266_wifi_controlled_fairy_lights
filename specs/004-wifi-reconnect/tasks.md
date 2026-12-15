@@ -77,11 +77,11 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
 
 **Purpose**: Shared clock contract, shared test fakes, the times, and lights off from power-on. No change to Wi-Fi behavior yet.
 
-- [ ] T002 Move `IClock` from `lib/OtaUpdater/OtaDependencies.h` to the new `lib/Hal/IClock.h`, and include it from `OtaDependencies.h`. No other change. All tests pass and the release build succeeds. Commit as `refactor:` (research R11).
-- [ ] T003 [P] Move `FakeClock` and `FakeLightState` from `test/mocks/MockOtaDependencies.h` to the new `test/mocks/HalFakes.h`, and include it from `MockOtaDependencies.h`. Commit as `refactor:` (test-only).
-- [ ] T004 [P] Create `include/wifi_config.h` with namespace `WifiConfig` and the four times from data-model.md "Times" (`Times.FIRST_ATTEMPT_MS`, `Times.RETRY_INTERVAL_MS`, `Times.PORTAL_WINDOW_MS`, `Times.SELF_RESTART_MS`) as `constexpr uint32_t`. Each one takes its value from an optional `-D WIFI_<NAME>` macro if that is defined, with an `#ifndef` default (research R13). Add a comment that points to the spec decisions Q1 and Q3. No user yet.
-- [ ] T005 In `src/main.cpp`, move `relay.begin()` to the first line of `setup()`, before `initializeNetwork()` (FR-010, research R8). Add a comment that the lights are off from power-on until a command, and that the pin level before `setup()` is the hardware's.
-- [ ] T006 README: under known limitations, add the pin level between power-on and `setup()` (research R8). Under the endpoints, add that the setup network `FairyLight-Setup` is open, without a password (spec "Network exposure"). Keep both labeled as current behavior.
+- [X] T002 Move `IClock` from `lib/OtaUpdater/OtaDependencies.h` to the new `lib/Hal/IClock.h`, and include it from `OtaDependencies.h`. No other change. All tests pass and the release build succeeds. Commit as `refactor:` (research R11).
+- [X] T003 [P] Move `FakeClock` and `FakeLightState` from `test/mocks/MockOtaDependencies.h` to the new `test/mocks/HalFakes.h`, and include it from `MockOtaDependencies.h`. Commit as `refactor:` (test-only).
+- [X] T004 [P] Create `include/wifi_config.h` with namespace `WifiConfig` and the four times from data-model.md "Times" (`Times.FIRST_ATTEMPT_MS`, `Times.RETRY_INTERVAL_MS`, `Times.PORTAL_WINDOW_MS`, `Times.SELF_RESTART_MS`) as `constexpr uint32_t`. Each one takes its value from an optional `-D WIFI_<NAME>` macro if that is defined, with an `#ifndef` default (research R13). Add a comment that points to the spec decisions Q1 and Q3. No user yet.
+- [X] T005 In `src/main.cpp`, move `relay.begin()` to the first line of `setup()`, before `initializeNetwork()` (FR-010, research R8). Add a comment that the lights are off from power-on until a command, and that the pin level before `setup()` is the hardware's.
+- [X] T006 README: under known limitations, add the pin level between power-on and `setup()` (research R8). Under the endpoints, add that the setup network `FairyLight-Setup` is open, without a password (spec "Network exposure"). Keep both labeled as current behavior.
 - [ ] T007 PR 1 evidence, per [quickstart.md](quickstart.md):
   - native tests and release build, with sizes against T001;
   - board upload;
