@@ -48,6 +48,16 @@ Lost       ── joined ──────────────────�
 Searching / Lost ── offline ≥ SELF_RESTART_MS and lights off ──> self-restart (FR-012)
 ```
 
+Retry kicks (`tryJoin()`), as implemented in PR 2:
+
+- `FirstAttempt`: one at `begin()`.
+- `SetupWindow`: every `RETRY_INTERVAL_MS` from the opening, skipped while a device is on
+  the setup network; one more at the close, because closing the setup network can change
+  the radio's mode (FR-003).
+- `Searching`: every `RETRY_INTERVAL_MS` from the last one.
+- `Lost`: the first one `RETRY_INTERVAL_MS` after the loss (the SDK's own reconnect works
+  first), then every `RETRY_INTERVAL_MS`.
+
 Invariants (each pinned by a native test):
 
 - The setup network is open only in `SetupWindow` and `SetupOnly`, which are only
@@ -80,7 +90,10 @@ it. When the setup network closes because the lamp joined (saved network back, o
 network joined), the tick returns `SetupClosed` with its reason, and the **next** tick
 returns `Joined`, so both appear in the log in that order (FR-015). Values: `Joined`, `Lost`, `Rejoined` (with outage length), `SetupOpened`,
 `SetupClosed` (reason: `TimedOut`, `SavedNetworkBack`, `NewNetworkJoined`),
-`NewNetworkFailed`, `SelfRestart`. Network name and address are printed by `main.cpp`
+`NewNetworkFailed`, `SelfRestart`. In code, `WifiEvent` holds `type`, `outageSeconds` and
+`closeReason`. An event held back for the next tick (`Joined` after a join-caused close,
+`SetupOpened` after `begin()` without a saved network) takes that tick on its own: the tick
+returns it and does nothing else. Network name and address are printed by `main.cpp`
 from the adapter; the password never is.
 
 ## Times (`include/wifi_config.h`)
