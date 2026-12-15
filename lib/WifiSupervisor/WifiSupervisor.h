@@ -1,0 +1,102 @@
+#pragma once
+
+#include <cstdint>
+
+#include "IClock.h"
+#include "WifiDependencies.h"
+
+// Where the lamp stands with its Wi-Fi (specs/004-wifi-reconnect/data-model.md
+// "WifiPhase"). The setup network is open only in SetupWindow and SetupOnly,
+// which are reachable only before the first join of a boot.
+enum class WifiPhase
+{
+    FirstAttempt, // saved network, trying it at power-on
+    SetupWindow,  // first attempt failed; setup network open for a while
+    SetupOnly,    // no saved network; setup network open without limit
+    Searching,    // not joined yet, setup network closed for this boot
+    Joined,       // connected to the home network
+    Lost          // was joined in this boot, connection lost
+};
+
+enum class WifiEventType
+{
+    None,
+    Joined,
+    Lost,
+    Rejoined, // outageSeconds says how long the loss lasted
+    SetupOpened,
+    SetupClosed, // closeReason says why
+    NewNetworkFailed
+};
+
+enum class SetupCloseReason
+{
+    None,
+    TimedOut,
+    SavedNetworkBack,
+    NewNetworkJoined
+};
+
+// One thing to log, returned by tick() (data-model.md "WifiEvent"). When the
+// setup network closes because the lamp joined, tick() returns SetupClosed
+// and the next tick returns Joined.
+struct WifiEvent
+{
+    WifiEventType type = WifiEventType::None;
+    uint32_t outageSeconds = 0;
+    SetupCloseReason closeReason = SetupCloseReason::None;
+};
+
+// The connection history of this boot (data-model.md "ConnectionRecord").
+// Each "or none" field is a has… flag plus the value.
+struct ConnectionRecord
+{
+    WifiPhase phase = WifiPhase::FirstAttempt;
+    bool hasFirstJoin = false;
+    uint32_t firstJoinAfterSeconds = 0;
+    bool hasJoinedFor = false;
+    uint64_t joinedForSeconds = 0;
+    bool hasOfflineFor = false;
+    uint64_t offlineForSeconds = 0;
+    uint32_t losses = 0;
+    bool hasLastLoss = false;
+    uint32_t lastLossSeconds = 0;
+    bool startedBySelfRestart = false;
+};
+
+// The four times of data-model.md "Times", from include/wifi_config.h.
+struct WifiTimes
+{
+    uint32_t firstAttemptMs;
+    uint32_t retryIntervalMs;
+    uint32_t portalWindowMs;
+    uint32_t selfRestartMs;
+};
+
+// Decides when to join, when the setup network opens and closes, and keeps
+// the connection record (spec 004). Holds references it does not own. Has no
+// access to the relay: it can't switch the lights (FR-011).
+class WifiSupervisor
+{
+public:
+    WifiSupervisor(IWifiStation &station, ISetupPortal &portal, const IClock &clock, WifiTimes times);
+
+    // Chooses the start phase. Call once, at boot.
+    void begin();
+
+    // Advances the state machine; call on every loop() pass. Returns the event
+    // to log, or None. Never blocks, apart from ISetupPortal::process().
+    WifiEvent tick();
+
+    // The first join of this boot happened.
+    bool joinedOnce() const;
+
+    // Snapshot of the connection history; a pure read (FR-017).
+    ConnectionRecord record() const;
+
+private:
+    IWifiStation &_station;
+    ISetupPortal &_portal;
+    const IClock &_clock;
+    const WifiTimes _times;
+};
