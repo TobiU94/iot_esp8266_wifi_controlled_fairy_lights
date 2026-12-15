@@ -346,7 +346,7 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 - [X] T063 [P] [US1] Update the architecture table in `CLAUDE.md`: contracts `IWallClock`, `ILightState` (`lib/Hal/`) and the changed `IVersionSource`; core modules `OtaStatusJson` and `UtcTime`; adapter `Esp8266WallClock` (Principle IX, single source of truth).
 - [X] T064 [US1] Run `pio test -e native`, `pio run -e nodemcuv2-release` and `actionlint`, and note the flash and RAM change. (Done 2026-12-14: 226/226 native tests, release build and actionlint pass, no project warnings. Against `develop` 69e1b7e: flash +2,134 B (496,867 → 499,001, 47.8 %), RAM +280 B (34,412 → 34,692, 42.3 %), `firmware.bin` +2,128 B (501,024 → 503,152).)
 - [X] T065 [US1] On-device check, [quickstart.md](quickstart.md) §2 steps 3 and 10. For step 10, block NTP at the router, or start the lamp with the internet down, and time `/on` and `/off` both ways (≤ 1 s, SC-007). Then the full OTA path, §3, because `setup()` changed (Principle III). Restore `include/ota_config.h`. (Done 2026-12-15 on a0c276e, evidence in PR 4: steps 3, 4, 5 pass; §3 installed v0.4.0, blocking about 26.5 s; `include/ota_config.h` restored. Step 10: `at` `null` while blocked and checks on schedule. Slow replies were equally rare with and without NTP and on `develop` (1.1–1.5 % over 1 s, up to 3 s, Wi-Fi path), so SC-007's "as with the time service reachable" holds, but not the strict 1 s for every request.)
-- [ ] T066 [US1] Push `feature/002-real-time` with an explicit refspec and open PR 4 into `develop` with the evidence.
+- [X] T066 [US1] Push `feature/002-real-time` with an explicit refspec and open PR 4 into `develop` with the evidence. (Done 2026-12-15: PR #67, merged.)
 
 **Checkpoint**: all four stories are done on `develop`.
 
@@ -354,10 +354,10 @@ The phases follow the PR trajectory in [plan.md](plan.md#trajectory):
 
 ## Phase 8: Release and close
 
-- [ ] T067 Run the complete on-device check, [quickstart.md](quickstart.md) §2 steps 1–10 and §3, on a build of the current `develop`. Note in the evidence any SC-001 to SC-008 criterion that wasn't measured.
-- [ ] T068 Open the release PR `develop` → `main` with `#minor` in its title. Record the on-device check from T067 (Safety and Release Constraints). The owner merges with "Create a merge commit".
-- [ ] T069 Watch the lamp after its update. `/build/info` must show the new version. `/ota/status` must show `lastCheck.result` `upToDate`, `consecutiveFailures` 0, `nextCheckInSeconds` about 86400, and a plausible `at`.
-- [ ] T070 Open the back-merge PR `main` → `develop`, and record the T069 result in its description.
+- [X] T067 Run the complete on-device check, [quickstart.md](quickstart.md) §2 steps 1–10 and §3, on a build of the current `develop`. Note in the evidence any SC-001 to SC-008 criterion that wasn't measured. (Done 2026-12-15 on `develop` 1ec8c72, §2 steps 1–11 and §3, evidence in PR #68. All pass except SC-007: `at` and the schedule pass, but 1–2 % of `/on`/`/off` requests take over 1 s (once 7.7 s) on this Wi-Fi, as on `develop` before PR 4; measured, not passed. SC-001 timed on 15 resets only; of 3 real power cycles, 2 show a check at start, 1 left no record. Not measured: NTP blocked alone, a DNS server that doesn't answer.)
+- [X] T068 Open the release PR `develop` → `main` with `#minor` in its title. Record the on-device check from T067 (Safety and Release Constraints). The owner merges with "Create a merge commit". (Done 2026-12-15: PR #68, merged as bd0b0ca; release run 49647371547 published `v0.5.0`, all release checks `OK`.)
+- [X] T069 Watch the lamp after its update. `/build/info` must show the new version. `/ota/status` must show `lastCheck.result` `upToDate`, `consecutiveFailures` 0, `nextCheckInSeconds` about 86400, and a plausible `at`. (Done 2026-12-15: started with `POST /ota/check-now`, since `v0.4.0` checks only every 24 h. `/build/info` `0.5.0`, `bd0b0ca`, built 2026-12-15T21:06:42; `/ota/status` `upToDate`, `consecutiveFailures` 0, `nextCheckInSeconds` 86363 at 33 s after the check, `at` `2026-12-15T21:11:04Z`.)
+- [X] T070 Open the back-merge PR `main` → `develop`, and record the T069 result in its description. (Done 2026-12-15: back-merge PR from `feature/sync-main-into-develop-v0.5.0`.)
 
 ---
 
