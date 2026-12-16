@@ -93,16 +93,16 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
 
 **Purpose**: Types the US1–US3 tests compile against. No logic.
 
-- [ ] T008 Create `lib/WifiSupervisor/WifiDependencies.h` with `IWifiStation`, `ISetupPortal` (with `enum class PortalResult { Idle, NewNetworkJoined, NewNetworkFailed }`) as in contracts/core-boundaries.md. Leave out `IRestartControl` (PR 4). Plain C++, no Arduino headers.
-- [ ] T009 [P] Create `test/mocks/MockWifiDependencies.h` with `MockWifiStation` and `MockSetupPortal` (GoogleMock `MOCK_METHOD`s), used as `StrictMock`. Add a short comment on each method saying which contract semantics the tests must respect (for example, `tryJoin()` returns at once).
-- [ ] T010 Create `lib/WifiSupervisor/WifiSupervisor.h/.cpp` with these types:
+- [X] T008 Create `lib/WifiSupervisor/WifiDependencies.h` with `IWifiStation`, `ISetupPortal` (with `enum class PortalResult { Idle, NewNetworkJoined, NewNetworkFailed }`) as in contracts/core-boundaries.md. Leave out `IRestartControl` (PR 4). Plain C++, no Arduino headers.
+- [X] T009 [P] Create `test/mocks/MockWifiDependencies.h` with `MockWifiStation` and `MockSetupPortal` (GoogleMock `MOCK_METHOD`s), used as `StrictMock`. Add a short comment on each method saying which contract semantics the tests must respect (for example, `tryJoin()` returns at once).
+- [X] T010 Create `lib/WifiSupervisor/WifiSupervisor.h/.cpp` with these types:
   - `enum class WifiPhase`, per data-model.md `WifiPhase`;
   - `enum class WifiEventType`, and `struct WifiEvent { WifiEventType type; uint32_t outageSeconds; }` with the values from data-model.md "WifiEvent", minus `SelfRestart` (one event per tick; the order rule is in data-model.md "WifiEvent");
   - `struct ConnectionRecord`, with the fields from data-model.md `ConnectionRecord` (`ConnectionRecord.phase`, `ConnectionRecord.firstJoinAfterSeconds`, `ConnectionRecord.joinedForSeconds`, `ConnectionRecord.offlineForSeconds`, `ConnectionRecord.losses`, `ConnectionRecord.lastLossSeconds`, `ConnectionRecord.startedBySelfRestart`). An "or none" field is represented as a `bool has…` flag plus the value;
   - `struct WifiTimes`, with the four data-model.md `Times` values.
 
   The class `WifiSupervisor` gets the constructor `(IWifiStation&, ISetupPortal&, const IClock&, WifiTimes)` (`IRestartControl&` and `const ILightState&` join in T039, research note in contracts/core-boundaries.md) and the stub methods `begin()`, `tick()`, `joinedOnce()` and `record()` from contracts/core-boundaries.md. The stubs do nothing and return defaults.
-- [ ] T011 Create `test/test_wifi_supervisor/test_wifi_supervisor.cpp` with a fixture holding the `StrictMock`s, `FakeClock` and short test times. Add one smoke test that constructs the supervisor. `pio test -e native -f test_wifi_supervisor` passes.
+- [X] T011 Create `test/test_wifi_supervisor/test_wifi_supervisor.cpp` with a fixture holding the `StrictMock`s, `FakeClock` and short test times. Add one smoke test that constructs the supervisor. `pio test -e native -f test_wifi_supervisor` passes.
 
 **Checkpoint**: The foundation is ready. US1–US3 core rules can start.
 
@@ -116,23 +116,23 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
 
 ### Tests (write first; they must fail)
 
-- [ ] T012 [US1] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, write tests for the start and first attempt (data-model.md transitions, `WifiPhase.FirstAttempt`):
+- [X] T012 [US1] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, write tests for the start and first attempt (data-model.md transitions, `WifiPhase.FirstAttempt`):
   - With a saved network, `begin()` calls `tryJoin()` once and the phase is `FirstAttempt`.
   - Joined before `FIRST_ATTEMPT_MS`: `tick()` returns `Joined`, the phase is `Joined`, `joinedOnce()` is true, and the portal is never opened.
   - At `FIRST_ATTEMPT_MS - 1` the phase is still `FirstAttempt`. At `FIRST_ATTEMPT_MS` it leaves `FirstAttempt`; the setup network itself is tested in US2, so here only expect `open()` once.
-- [ ] T013 [US1] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the retries (FR-002, FR-003, `WifiPhase.Searching`):
+- [X] T013 [US1] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the retries (FR-002, FR-003, `WifiPhase.Searching`):
   - In `Searching`, `tryJoin()` is called exactly once per `RETRY_INTERVAL_MS`, also across a `millis()` wrap-around (start the fake clock at `0xFFFFFFFF - 10000`).
   - There is no upper limit: after 48 simulated hours, calls are still made.
   - A join in `Searching` returns `Joined` within one tick and stops the calls.
-- [ ] T014 [US1] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the record after the first join (`ConnectionRecord.firstJoinAfterSeconds`, `ConnectionRecord.joinedForSeconds`, `ConnectionRecord.losses`):
+- [X] T014 [US1] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the record after the first join (`ConnectionRecord.firstJoinAfterSeconds`, `ConnectionRecord.joinedForSeconds`, `ConnectionRecord.losses`):
   - Joined 42 s after `begin()`: `firstJoinAfterSeconds` is 42, `losses` 0.
   - `joinedForSeconds` grows with the clock, including past 49.7 days (64-bit uptime).
   - Calling `record()` repeatedly changes nothing (FR-017).
-- [ ] T015 [US1] Invariant test in `test/test_wifi_supervisor/test_wifi_supervisor.cpp`: once `joinedOnce()` is true, `open()` is never called again, whatever happens later (losses, hours offline). Use the StrictMock to fail on any `open()` (research R5).
+- [X] T015 [US1] Invariant test in `test/test_wifi_supervisor/test_wifi_supervisor.cpp`: once `joinedOnce()` is true, `open()` is never called again, whatever happens later (losses, hours offline). Use the StrictMock to fail on any `open()` (research R5).
 
 ### Implementation
 
-- [ ] T016 [US1] Implement `begin()` (with a saved network) and the phases `FirstAttempt`, `Searching` and `Joined`, with the 64-bit uptime and the retry timer, in `lib/WifiSupervisor/WifiSupervisor.cpp`, until T012–T015 pass. Fills data-model.md `ConnectionRecord.phase`, `ConnectionRecord.firstJoinAfterSeconds` and `ConnectionRecord.joinedForSeconds`. Keep `tick()` free of loops and allocation (Principle VIII).
+- [X] T016 [US1] Implement `begin()` (with a saved network) and the phases `FirstAttempt`, `Searching` and `Joined`, with the 64-bit uptime and the retry timer, in `lib/WifiSupervisor/WifiSupervisor.cpp`, until T012–T015 pass. Fills data-model.md `ConnectionRecord.phase`, `ConnectionRecord.firstJoinAfterSeconds` and `ConnectionRecord.joinedForSeconds`. Keep `tick()` free of loops and allocation (Principle VIII).
 
 **Checkpoint**: The US1 rules are complete natively.
 
@@ -146,27 +146,27 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
 
 ### Tests (write first; they must fail)
 
-- [ ] T017 [US2] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for no saved network (FR-005, `WifiPhase.SetupOnly`):
+- [X] T017 [US2] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for no saved network (FR-005, `WifiPhase.SetupOnly`):
   - `begin()` opens the setup network at once, and `tryJoin()` is never called.
   - After 24 simulated hours it is still open: no `close()` call.
   - `process()` returning `NewNetworkJoined` closes the portal and gives `SetupClosed` (reason `NewNetworkJoined`); the next tick gives `Joined`, and `joinedOnce()` is true (data-model.md "WifiEvent" order).
   - `NewNetworkFailed` keeps the portal open and the phase `SetupOnly`.
-- [ ] T018 [US2] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the setup window (FR-006, FR-007, `WifiPhase.SetupWindow`, `Times.PORTAL_WINDOW_MS`):
+- [X] T018 [US2] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the setup window (FR-006, FR-007, `WifiPhase.SetupWindow`, `Times.PORTAL_WINDOW_MS`):
   - After the first attempt, `open()` is called once and the event is `SetupOpened`.
   - `process()` is called on every tick while it is open.
   - At `PORTAL_WINDOW_MS - 1` it is still open. At `PORTAL_WINDOW_MS`: `close()`, the event `SetupClosed` with reason `TimedOut`, and the phase `Searching`.
   - Never a second `open()`, even after 10 more windows' worth of time.
-- [ ] T019 [US2] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the saved network during the window (FR-008, research R3):
+- [X] T019 [US2] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for the saved network during the window (FR-008, research R3):
   - The saved network joins while the setup network is open: `close()`, the event `SetupClosed` with reason `SavedNetworkBack`; the next tick gives `Joined`, and the phase is `Joined`.
   - `hasClient()` true pauses the `tryJoin()` kicks but doesn't delay the close at `PORTAL_WINDOW_MS`.
   - With `hasClient()` true and the station joined, it still closes and goes to `Joined`.
-- [ ] T020 [US2] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for submitted details (FR-009):
+- [X] T020 [US2] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for submitted details (FR-009):
   - `NewNetworkJoined` in `SetupWindow` closes the portal and gives `SetupClosed` (reason `NewNetworkJoined`), then `Joined` on the next tick.
   - `NewNetworkFailed` gives the event `NewNetworkFailed` and restarts the window: the close moves to `PORTAL_WINDOW_MS` after the failure. The portal is not reopened, it simply stays open.
 
 ### Implementation
 
-- [ ] T021 [US2] Implement `SetupOnly` and `SetupWindow`, with their transitions and the `WifiEvent` values and their order (data-model.md "WifiEvent"), in `lib/WifiSupervisor/WifiSupervisor.cpp`, until T017–T020 pass and T012–T015 still pass.
+- [X] T021 [US2] Implement `SetupOnly` and `SetupWindow`, with their transitions and the `WifiEvent` values and their order (data-model.md "WifiEvent"), in `lib/WifiSupervisor/WifiSupervisor.cpp`, until T017–T020 pass and T012–T015 still pass.
 
 **Checkpoint**: The US2 rules are complete natively.
 
@@ -180,17 +180,17 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
 
 ### Tests (write first; they must fail)
 
-- [ ] T022 [US3] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for loss and rejoin (FR-011, `WifiPhase.Lost`, `ConnectionRecord.losses`, `ConnectionRecord.lastLossSeconds`, `ConnectionRecord.offlineForSeconds`):
+- [X] T022 [US3] In `test/test_wifi_supervisor/test_wifi_supervisor.cpp`, tests for loss and rejoin (FR-011, `WifiPhase.Lost`, `ConnectionRecord.losses`, `ConnectionRecord.lastLossSeconds`, `ConnectionRecord.offlineForSeconds`):
   - Joined, then `isJoined()` false: the event `Lost`, the phase `Lost`, `losses` 1, and `offlineForSeconds` counting.
   - In `Lost`, `tryJoin()` once per `RETRY_INTERVAL_MS`, and never `open()`.
   - A rejoin after 600 s gives the event `Rejoined` with `outageSeconds` 600, the phase `Joined`, `lastLossSeconds` 600, and `joinedForSeconds` restarting from 0.
   - Two losses give `losses` 2, and `lastLossSeconds` is the second one's.
-- [ ] T023 [US3] Test in `test/test_wifi_supervisor/test_wifi_supervisor.cpp` that a full loss-and-rejoin cycle makes no call other than the expected `IWifiStation` and `ISetupPortal` ones (StrictMocks). Note in a comment that the supervisor has no way to switch the lights: the relay is not among its dependencies, and from T039 on it only reads `ILightState` (FR-011).
-- [ ] T024 [US3] Test in `test/test_wifi_supervisor/test_wifi_supervisor.cpp` for a loss of one tick (a brief drop): it is counted as a loss (spec edge case "Brief drop").
+- [X] T023 [US3] Test in `test/test_wifi_supervisor/test_wifi_supervisor.cpp` that a full loss-and-rejoin cycle makes no call other than the expected `IWifiStation` and `ISetupPortal` ones (StrictMocks). Note in a comment that the supervisor has no way to switch the lights: the relay is not among its dependencies, and from T039 on it only reads `ILightState` (FR-011).
+- [X] T024 [US3] Test in `test/test_wifi_supervisor/test_wifi_supervisor.cpp` for a loss of one tick (a brief drop): it is counted as a loss (spec edge case "Brief drop").
 
 ### Implementation
 
-- [ ] T025 [US3] Implement `Lost` and the loss bookkeeping in `lib/WifiSupervisor/WifiSupervisor.cpp`, until T022–T024 pass and all earlier tests still pass. Fills data-model.md `ConnectionRecord.losses`, `ConnectionRecord.lastLossSeconds` and `ConnectionRecord.offlineForSeconds`.
+- [X] T025 [US3] Implement `Lost` and the loss bookkeeping in `lib/WifiSupervisor/WifiSupervisor.cpp`, until T022–T024 pass and all earlier tests still pass. Fills data-model.md `ConnectionRecord.losses`, `ConnectionRecord.lastLossSeconds` and `ConnectionRecord.offlineForSeconds`.
 - [ ] T026 PR 2 evidence (no `src/main.cpp` change in this PR): native tests (count against T001), release build with sizes. The supervisor is not wired yet, so the firmware is unchanged: say so, and state that no board upload or on-device check applies. Open the PR to `develop` and report it to the owner.
 
 **Checkpoint**: The core rules for US1–US3 are on `develop`, natively tested, and unused.
