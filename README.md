@@ -116,6 +116,7 @@ How the lamp finds its way back onto Wi-Fi (spec 004):
 * **With no saved network** (a new lamp) the setup network stays open until details are entered.
 * **Afterwards** the lamp retries its saved network every 30 s, without limit, however late the router comes back.
 * **When the connection drops** while the lamp runs, the lights stay as they are and the setup network does not open. The lamp retries every 30 s and is back within about 2 minutes of the router.
+* **As a last resort**, after 1 hour offline without a break (counted from power-on until the first connection, then from each loss) the lamp restarts itself, but only with the lights off, so the lights never go off by surprise. After such a restart the setup network stays closed; the lamp only retries its saved network and restarts again after each further hour offline. The serial log shows `started by self-restart: yes/no` at every start. A lamp that lost Wi-Fi with the lights on never restarts itself; if its connection gets stuck, unplug it.
 * **To enter a different network**, unplug the lamp and plug it in again while the saved network is out of reach (or turned off): the setup network then opens for 5 minutes.
 * The serial log (115200 baud) shows every change: `Joined`, `Lost`, `Rejoined` with the outage length, `SetupOpened`, `SetupClosed` with its reason. It never shows the password.
 

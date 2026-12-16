@@ -22,7 +22,8 @@ void PrintTo(WifiPhase phase, std::ostream *os)
 void PrintTo(WifiEventType type, std::ostream *os)
 {
     static const char *const names[] = {"None", "Joined", "Lost", "Rejoined",
-                                        "SetupOpened", "SetupClosed", "NewNetworkFailed"};
+                                        "SetupOpened", "SetupClosed", "NewNetworkFailed",
+                                        "SelfRestart"};
     *os << names[static_cast<int>(type)];
 }
 
@@ -46,14 +47,17 @@ namespace
     protected:
         StrictMock<MockWifiStation> station;
         StrictMock<MockSetupPortal> portal;
+        StrictMock<MockRestartControl> restart;
+        FakeLightState lights;
         FakeClock clock;
-        WifiSupervisor supervisor{station, portal, clock,
+        WifiSupervisor supervisor{station, portal, restart, lights, clock,
                                   WifiTimes{FIRST_ATTEMPT_MS, RETRY_MS, WINDOW_MS, RESTART_MS}};
 
         // State the read-only calls report. Tests change it directly.
         bool savedNetwork = true;
         bool joined = false;
         bool client = false;
+        bool selfRestarted = false; // this boot follows a self-restart
         int tryJoinCalls = 0;
 
         void SetUp() override
@@ -70,6 +74,8 @@ namespace
             EXPECT_CALL(station, isJoined()).WillRepeatedly([this] { return joined; });
             EXPECT_CALL(portal, hasClient()).WillRepeatedly([this] { return client; });
             EXPECT_CALL(portal, isOpen()).Times(0);
+            EXPECT_CALL(restart, startedBySelfRestart()).WillRepeatedly([this] { return selfRestarted; });
+            EXPECT_CALL(restart, restartForWifi()).Times(0);
         }
 
         // Accept any number of tryJoin() calls and count them.
@@ -83,6 +89,7 @@ namespace
         {
             Mock::VerifyAndClearExpectations(&station);
             Mock::VerifyAndClearExpectations(&portal);
+            Mock::VerifyAndClearExpectations(&restart);
             tryJoinCalls = 0;
             allowReads();
         }
@@ -200,6 +207,7 @@ namespace
 
     TEST_F(WifiSupervisorTest, SearchingHasNoUpperLimit)
     {
+        lights.on = true; // keeps the self-restart rule out of this test
         reachSearching();
         countTryJoins();
         const uint32_t from = FIRST_ATTEMPT_MS + WINDOW_MS;
@@ -304,6 +312,7 @@ namespace
     // on). The StrictMock fails on any open().
     TEST_F(WifiSupervisorTest, NeverOpensSetupNetworkAfterTheFirstJoin)
     {
+        lights.on = true; // keeps the self-restart rule out of this test
         reachJoined();
         countTryJoins();
         uint32_t t = 1000;
@@ -439,6 +448,7 @@ namespace
 
     TEST_F(WifiSupervisorTest, SetupWindowNeverOpensTwicePerBoot)
     {
+        lights.on = true; // keeps the self-restart rule out of this test
         reachSearching(); // the StrictMock now fails on any open()
         countTryJoins();
         const uint32_t from = FIRST_ATTEMPT_MS + WINDOW_MS;
@@ -622,6 +632,7 @@ namespace
 
     TEST_F(WifiSupervisorTest, RejoinReportsTheOutageAndRestartsJoinedFor)
     {
+        lights.on = true; // keeps the self-restart rule out of this test
         reachJoined();
         countTryJoins();
         joined = false;
@@ -645,6 +656,7 @@ namespace
 
     TEST_F(WifiSupervisorTest, SecondLossCountsAndReplacesTheLastLoss)
     {
+        lights.on = true; // keeps the self-restart rule out of this test
         reachJoined();
         countTryJoins();
         joined = false;
@@ -697,5 +709,139 @@ namespace
         EXPECT_EQ(rejoined.outageSeconds, 0u);
         EXPECT_EQ(supervisor.record().losses, 1u);
         EXPECT_EQ(supervisor.record().lastLossSeconds, 0u);
+    }
+
+    // ---- US3: self-restart after a loss (T040) -------------------------
+
+    TEST_F(WifiSupervisorTest, LostWithLightsOffRestartsAfterSelfRestartMs)
+    {
+        reachJoined(); // joined at 1 s
+        countTryJoins();
+        joined = false;
+        const uint32_t lostAt = 10000;
+        tickAt(lostAt);
+        EXPECT_EQ(tickAt(lostAt + RESTART_MS - 1).type, WifiEventType::None);
+
+        const int kicksBefore = tryJoinCalls;
+        EXPECT_EQ(tickAt(lostAt + RESTART_MS).type, WifiEventType::SelfRestart);
+        EXPECT_EQ(tryJoinCalls, kicksBefore); // that tick calls nothing
+
+        EXPECT_CALL(restart, restartForWifi()).Times(1);
+        tickAt(lostAt + RESTART_MS + 10);
+    }
+
+    TEST_F(WifiSupervisorTest, LostWithLightsOnNeverRestarts)
+    {
+        reachJoined();
+        countTryJoins();
+        lights.on = true;
+        joined = false;
+        for (uint32_t t = 10000; t <= 10000 + 10 * RESTART_MS; t += 1000)
+        {
+            EXPECT_NE(tickAt(t).type, WifiEventType::SelfRestart);
+        }
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::Lost);
+    }
+
+    TEST_F(WifiSupervisorTest, RejoinRestartsTheCountFromTheNextLoss)
+    {
+        reachJoined();
+        countTryJoins();
+        joined = false;
+        tickAt(10000); // Lost
+        tickAt(10000 + RESTART_MS / 2);
+        joined = true;
+        tickAt(10000 + RESTART_MS - 1000); // Rejoined
+        joined = false;
+        const uint32_t secondLossAt = 10000 + RESTART_MS;
+        tickAt(secondLossAt); // Lost again
+        EXPECT_EQ(tickAt(secondLossAt + RESTART_MS - 1).type, WifiEventType::None);
+        EXPECT_EQ(tickAt(secondLossAt + RESTART_MS).type, WifiEventType::SelfRestart);
+    }
+
+    // ---- US3: self-restart before the first join (T041) ----------------
+
+    TEST_F(WifiSupervisorTest, NeverJoinedCountsFromBeginAndRestartsInSearching)
+    {
+        reachSearching(); // Searching from FIRST_ATTEMPT_MS + WINDOW_MS
+        countTryJoins();
+        EXPECT_EQ(tickAt(RESTART_MS - 1).type, WifiEventType::None);
+        EXPECT_EQ(tickAt(RESTART_MS).type, WifiEventType::SelfRestart);
+        EXPECT_CALL(restart, restartForWifi()).Times(1);
+        tickAt(RESTART_MS + 10);
+    }
+
+    TEST_F(WifiSupervisorTest, NoRestartWhileTheSetupWindowIsOpen)
+    {
+        // Self-restart time shorter than first attempt plus window.
+        constexpr uint32_t SHORT_RESTART_MS = 5000;
+        WifiSupervisor shortRestart{station, portal, restart, lights, clock,
+                                    WifiTimes{FIRST_ATTEMPT_MS, RETRY_MS, WINDOW_MS, SHORT_RESTART_MS}};
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process()).WillRepeatedly(Return(PortalResult::Idle));
+        countTryJoins();
+        clock.currentMs = 0;
+        shortRestart.begin();
+        clock.currentMs = FIRST_ATTEMPT_MS;
+        shortRestart.tick(); // SetupOpened
+        for (uint32_t t = FIRST_ATTEMPT_MS + 100; t < FIRST_ATTEMPT_MS + WINDOW_MS; t += 100)
+        {
+            clock.currentMs = t;
+            EXPECT_NE(shortRestart.tick().type, WifiEventType::SelfRestart);
+        }
+        EXPECT_CALL(portal, close()).Times(1);
+        clock.currentMs = FIRST_ATTEMPT_MS + WINDOW_MS;
+        EXPECT_EQ(shortRestart.tick().type, WifiEventType::SetupClosed);
+        clock.currentMs += 10; // the first tick after the close
+        EXPECT_EQ(shortRestart.tick().type, WifiEventType::SelfRestart);
+    }
+
+    TEST_F(WifiSupervisorTest, NoRestartEverInSetupOnly)
+    {
+        savedNetwork = false;
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process()).WillRepeatedly(Return(PortalResult::Idle));
+        beginAt(0);
+        for (uint32_t t = 1000; t <= 10 * RESTART_MS; t += 1000)
+        {
+            EXPECT_NE(tickAt(t).type, WifiEventType::SelfRestart);
+        }
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::SetupOnly);
+    }
+
+    // ---- US3: the start after a self-restart (T042) --------------------
+
+    TEST_F(WifiSupervisorTest, StartAfterSelfRestartSearchesWithoutSetupNetwork)
+    {
+        selfRestarted = true;
+        lights.on = true; // keeps a further restart out of this test
+        countTryJoins(); // the StrictMock fails on any open()
+        beginAt(0);
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::Searching);
+        EXPECT_TRUE(supervisor.record().startedBySelfRestart);
+        EXPECT_EQ(tryJoinCalls, 1);
+        for (uint32_t t = 1000; t <= 2 * (FIRST_ATTEMPT_MS + WINDOW_MS); t += 1000)
+        {
+            tickAt(t);
+        }
+        EXPECT_EQ(supervisor.record().phase, WifiPhase::Searching);
+    }
+
+    TEST_F(WifiSupervisorTest, StartAfterSelfRestartRestartsAgainIfStillOffline)
+    {
+        selfRestarted = true;
+        countTryJoins();
+        beginAt(0);
+        EXPECT_EQ(tickAt(RESTART_MS - 1).type, WifiEventType::None);
+        EXPECT_EQ(tickAt(RESTART_MS).type, WifiEventType::SelfRestart);
+        EXPECT_CALL(restart, restartForWifi()).Times(1);
+        tickAt(RESTART_MS + 10);
+    }
+
+    TEST_F(WifiSupervisorTest, NormalStartIsNotASelfRestart)
+    {
+        EXPECT_CALL(station, tryJoin()).Times(1);
+        beginAt(0);
+        EXPECT_FALSE(supervisor.record().startedBySelfRestart);
     }
 }

@@ -1,8 +1,15 @@
 #include "WifiSupervisor.h"
 
-WifiSupervisor::WifiSupervisor(IWifiStation &station, ISetupPortal &portal, const IClock &clock, WifiTimes times)
+WifiSupervisor::WifiSupervisor(IWifiStation &station,
+                               ISetupPortal &portal,
+                               IRestartControl &restart,
+                               const ILightState &lights,
+                               const IClock &clock,
+                               WifiTimes times)
     : _station(station),
       _portal(portal),
+      _restart(restart),
+      _lights(lights),
       _clock(clock),
       _times(times)
 {
@@ -13,7 +20,16 @@ void WifiSupervisor::begin()
     _lastSeenMs = _clock.millis();
     _uptimeMs = 0;
 
-    if (_station.hasSavedNetwork())
+    _startedBySelfRestart = _restart.startedBySelfRestart();
+
+    if (_station.hasSavedNetwork() && _startedBySelfRestart)
+    {
+        // The setup network had its window at power-on; a self-restart only
+        // retries the saved network (FR-012, research R7).
+        _phase = WifiPhase::Searching;
+        kickNow();
+    }
+    else if (_station.hasSavedNetwork())
     {
         _phase = WifiPhase::FirstAttempt;
         kickNow();
@@ -31,6 +47,13 @@ void WifiSupervisor::begin()
 WifiEvent WifiSupervisor::tick()
 {
     refreshUptime();
+
+    if (_restartRequested)
+    {
+        // SelfRestart was logged on the previous tick.
+        _restart.restartForWifi(); // doesn't return on the lamp
+        return WifiEvent{};
+    }
 
     if (_pending.type != WifiEventType::None)
     {
@@ -86,6 +109,7 @@ ConnectionRecord WifiSupervisor::record() const
     r.losses = _losses;
     r.hasLastLoss = _hasLastLoss;
     r.lastLossSeconds = _lastLossSeconds;
+    r.startedBySelfRestart = _startedBySelfRestart;
     return r;
 }
 
@@ -196,6 +220,11 @@ WifiEvent WifiSupervisor::tickSearching()
         enterJoined();
         event.type = WifiEventType::Joined;
     }
+    else if (selfRestartDue())
+    {
+        _restartRequested = true;
+        event.type = WifiEventType::SelfRestart;
+    }
     else
     {
         kickIfDue();
@@ -231,11 +260,25 @@ WifiEvent WifiSupervisor::tickLost()
         event.type = WifiEventType::Rejoined;
         event.outageSeconds = outageSeconds;
     }
+    else if (selfRestartDue())
+    {
+        _restartRequested = true;
+        event.type = WifiEventType::SelfRestart;
+    }
     else
     {
         kickIfDue();
     }
     return event;
+}
+
+bool WifiSupervisor::selfRestartDue() const
+{
+    // Offline since begin() until the first join of a boot, since the loss
+    // after it. Only called in Searching and Lost: never while the setup
+    // network is open (data-model.md invariants).
+    const uint64_t offlineSince = _joinedOnce ? _lostAt : 0;
+    return _uptimeMs - offlineSince >= _times.selfRestartMs && !_lights.lightsOn();
 }
 
 void WifiSupervisor::enterJoined()

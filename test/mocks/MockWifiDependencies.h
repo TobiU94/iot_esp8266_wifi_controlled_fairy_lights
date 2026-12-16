@@ -33,3 +33,13 @@ public:
     MOCK_METHOD(bool, hasClient, (), (const, override));
     MOCK_METHOD(PortalResult, process, (), (override));
 };
+
+// Contract fidelity: startedBySelfRestart() is a pure read. The real
+// restartForWifi() never returns; the mock has to, so a test expects it once
+// and checks nothing that depends on the lamp still running afterwards.
+class MockRestartControl : public IRestartControl
+{
+public:
+    MOCK_METHOD(bool, startedBySelfRestart, (), (const, override));
+    MOCK_METHOD(void, restartForWifi, (), (override));
+};
