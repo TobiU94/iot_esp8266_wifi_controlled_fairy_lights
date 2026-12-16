@@ -43,7 +43,6 @@ OtaUpdater otaUpdater(buildInfo,
                       OtaConfig::CHECK_INTERVAL_MS,
                       OtaConfig::RETRY_BASE_MS);
 
-LightWebServer webServer(relay, otaUpdater, buildInfo);
 
 // Wi-Fi: the supervisor decides when to join and when the setup network
 // FairyLight-Setup is open (specs/004-wifi-reconnect); the adapters do it.
@@ -60,6 +59,8 @@ WifiSupervisor wifiSupervisor(wifiStation,
                                         WifiConfig::RETRY_INTERVAL_MS,
                                         WifiConfig::PORTAL_WINDOW_MS,
                                         WifiConfig::SELF_RESTART_MS});
+
+LightWebServer webServer(relay, otaUpdater, buildInfo, wifiSupervisor);
 
 bool networkServicesStarted = false;
 

@@ -120,6 +120,20 @@ How the lamp finds its way back onto Wi-Fi (spec 004):
 * **To enter a different network**, unplug the lamp and plug it in again while the saved network is out of reach (or turned off): the setup network then opens for 5 minutes.
 * The serial log (115200 baud) shows every change: `Joined`, `Lost`, `Rejoined` with the outage length, `SetupOpened`, `SetupClosed` with its reason. It never shows the password.
 
+`GET /wifi/status` shows the connection history since start, for example after a night with router trouble:
+
+```json
+{
+  "firstJoinAfterSeconds": 42,
+  "joinedForSeconds": 3600,
+  "losses": 2,
+  "lastLossSeconds": 300,
+  "startedBySelfRestart": false
+}
+```
+
+`lastLossSeconds` is the length of the last loss, or `null` if there was none since start. Like every endpoint it is unauthenticated and reachable only from the home network once the lamp is on it. It is read-only and contains no network name, address or password.
+
 Verified on a lamp: not yet. The behavior above is proven by the native tests; the on-device checks of `specs/004-wifi-reconnect/quickstart.md` §2–§5 are pending.
 
 Known limitations (current behavior):

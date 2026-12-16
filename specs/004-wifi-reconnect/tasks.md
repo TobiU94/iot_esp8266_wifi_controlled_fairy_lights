@@ -295,8 +295,8 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
 
 ### Tests (write first; they must fail)
 
-- [ ] T047 [US4] Declare `bool formatWifiStatusJson(const ConnectionRecord &record, char *buffer, std::size_t size)` and `WifiStatusJson::BUFFER_SIZE` in the new `lib/WifiStatusJson/WifiStatusJson.h`, with a stub that returns `false`. Follow `lib/OtaStatusJson/OtaStatusJson.h` for the layout and the compile-time size.
-- [ ] T048 [US4] Write `test/test_wifi_status_json/test_wifi_status_json.cpp`, with the fields per contracts/wifi-status.md and data-model.md (`ConnectionRecord.firstJoinAfterSeconds`, `ConnectionRecord.joinedForSeconds`, `ConnectionRecord.losses`, `ConnectionRecord.lastLossSeconds` as `null` when none, `ConnectionRecord.startedBySelfRestart`):
+- [X] T047 [US4] Declare `bool formatWifiStatusJson(const ConnectionRecord &record, char *buffer, std::size_t size)` and `WifiStatusJson::BUFFER_SIZE` in the new `lib/WifiStatusJson/WifiStatusJson.h`, with a stub that returns `false`. Follow `lib/OtaStatusJson/OtaStatusJson.h` for the layout and the compile-time size.
+- [X] T048 [US4] Write `test/test_wifi_status_json/test_wifi_status_json.cpp`, with the fields per contracts/wifi-status.md and data-model.md (`ConnectionRecord.firstJoinAfterSeconds`, `ConnectionRecord.joinedForSeconds`, `ConnectionRecord.losses`, `ConnectionRecord.lastLossSeconds` as `null` when none, `ConnectionRecord.startedBySelfRestart`):
   - the contract example, exactly;
   - no loss yet;
   - the longest reply (max digits everywhere), which must fit `BUFFER_SIZE`;
@@ -305,14 +305,14 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
 
 ### Implementation
 
-- [ ] T049 [US4] Implement `lib/WifiStatusJson/WifiStatusJson.cpp` until T048 passes. Plain C++, `snprintf` only.
-- [ ] T050 [US4] In `lib/LightWebServer/LightWebServer.h/.cpp`:
+- [X] T049 [US4] Implement `lib/WifiStatusJson/WifiStatusJson.cpp` until T048 passes. Plain C++, `snprintf` only.
+- [X] T050 [US4] In `lib/LightWebServer/LightWebServer.h/.cpp`:
   - add a `const WifiSupervisor&` constructor parameter;
   - add the route `GET /wifi/status`, with a `static` buffer of `WifiStatusJson::BUFFER_SIZE`: 200 with `application/json`, or 500 if formatting fails;
   - add the help-text line from contracts/wifi-status.md.
 
   Update the construction in `src/main.cpp`.
-- [ ] T051 [US4] README endpoint list: add `/wifi/status`. It is read-only, unauthenticated, home network only, and contains no secrets (Principle IV).
+- [X] T051 [US4] README endpoint list: add `/wifi/status`. It is read-only, unauthenticated, home network only, and contains no secrets (Principle IV).
 - [ ] T052 PR 5 evidence, per [quickstart.md](quickstart.md): native tests, builds and sizes, upload, on-device quickstart §8 (status values after a normal start; two outages of about 5 min in one boot: `losses: 2`, `lastLossSeconds` within 10 s of the log, SC-006) and §7 (no network name or password in the reply). Open the PR to `develop` and report it to the owner.
 
 **Checkpoint**: All four user stories are complete.
