@@ -103,3 +103,14 @@ Known limitations of installs and the lights:
 The lamp gets the real time over NTP: after connecting to Wi-Fi it sends UDP requests (port 123) to `pool.ntp.org` and `time.google.com`, and it may also use an NTP server the router announces (a FRITZ!Box does). The time is only used for `at`; checks and retries run on the lamp's own clock, so a lamp without NTP works the same, just with `at: null`.
 
 The endpoint is unauthenticated, like all endpoints of the lamp: anyone on the network can see the running and the published version, the check and install results with their reasons and ages, the failure count, the time until the next check, and a waiting update. None of it is secret.
+
+---
+
+### Wi-Fi and the Lights at Power-On
+
+The lamp joins its home Wi-Fi with details entered once through its own setup network, `FairyLight-Setup` (WiFiManager). The lights are off from power-on until a command switches them on, also while the lamp waits for Wi-Fi.
+
+Known limitations (current behavior):
+
+* **The setup network is open.** `FairyLight-Setup` has no password. Anyone in radio range who joins it while it is open can enter a different network for the lamp and so take control of its lights.
+* **The relay pin before the firmware starts.** Between power-on and the start of the firmware (roughly 100–300 ms) the level of the relay pin (D1) is set by the hardware, not the firmware. Whether the relay clicks in that moment depends on the relay module.

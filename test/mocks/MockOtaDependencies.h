@@ -5,6 +5,7 @@
 
 #include <gmock/gmock.h>
 
+#include "HalFakes.h"
 #include "ILightState.h"
 #include "OtaDependencies.h"
 
@@ -31,19 +32,6 @@ public:
     MOCK_METHOD(FirmwareInstallOutcome, install, (const char *firmwareUrl), (override));
 };
 
-// A fake, not a mock: tests set the time directly and expect no calls.
-// Covers the full uint32_t range, so it wraps like the ESP8266's millis().
-class FakeClock : public IClock
-{
-public:
-    uint32_t currentMs = 0;
-
-    uint32_t millis() const override
-    {
-        return currentMs;
-    }
-};
-
 // The real time as the updater sees it; a test sets `known` and
 // `epochSeconds` directly.
 class FakeWallClock : public IWallClock
@@ -59,18 +47,6 @@ public:
             now = epochSeconds;
         }
         return known;
-    }
-};
-
-// The lights as the updater sees them; a test sets `on` directly.
-class FakeLightState : public ILightState
-{
-public:
-    bool on = false;
-
-    bool lightsOn() const override
-    {
-        return on;
     }
 };
 

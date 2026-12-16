@@ -74,11 +74,14 @@ void initializeNetwork()
 
 void setup()
 {
+    // First, before anything network related: the lights are off from
+    // power-on until a command switches them on, also while the lamp waits
+    // for Wi-Fi (specs/004-wifi-reconnect FR-010). Between power-on and this
+    // line the pin level is set by the hardware, not the firmware (research R8).
+    relay.begin();
 
     initializeNetwork();
     wallClock.begin(); // needs Wi-Fi; doesn't block, the time arrives in the background
-
-    relay.begin();
 
     webServer.begin();
     Serial.println("HTTP server started");
