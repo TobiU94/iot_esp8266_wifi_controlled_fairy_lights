@@ -87,6 +87,8 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
   - board upload;
   - on-device: with the router off, power the lamp: the relay stays off during today's blocking wait in the setup network (FR-010). Watch for a click at power-on (research R8).
 
+  Partly done (2026-12-16, `develop` 84b63d7 flashed over USB as release build `0.5.0`, serial log at 115200; lamp started by power-on or reset over USB (labeled)): power-on (USB unplugged and plugged in): lights off from power-on and stayed off while waiting for Wi-Fi (owner observed). Open: whether the relay clicks in the first fraction of a second after plugging in.
+
   Open the PR to `develop` with `gh pr create --base develop --draft`, and report it to the owner.
 
 ### Part B: contracts and supervisor skeleton (PR 2)
@@ -235,9 +237,29 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
   Use `Serial.printf` with fixed text (no `String` concatenation).
 - [X] T032 Firmware builds of `src/main.cpp` and `lib/Esp8266Wifi/`: `pio run -e nodemcuv2-release`, and a debug build with short times (`PLATFORMIO_BUILD_FLAGS` command in the quickstart prerequisites). Fix warnings. Record sizes against T001.
 - [ ] T033 [US1] On-device, [quickstart.md](quickstart.md): §2 steps 1–4 (power-on paths), release build, one run per step (router back after 2 and 15 min) (SC-001).
+
+  Partly done (2026-12-16, `develop` 84b63d7 flashed over USB as release build `0.5.0`, serial log at 115200; lamp started by power-on or reset over USB (labeled)):
+    - §2 step 1: passed: `Joined` 0.4 s after start, no `SetupOpened`; `GET /` 200, lists `/wifi/status`.
+    - §2 step 2: passed (power-on, lamp locked out by the FRITZ!Box MAC filter): `SetupOpened` at 31 s; let back in at about 21:28 local, `SetupClosed (SavedNetworkBack)` and `Joined` at 21:29:14 local (< 2 min). `Joined` follows 4.7 s after `SetupClosed` because the first update check holds the loop (pre-existing).
+    - §2 step 3: passed (reset over USB, locked out 18 min): `SetupOpened` at 31 s, `SetupClosed (TimedOut)` exactly 5 min later, no second `SetupOpened`; `Joined` within seconds of being let back in.
+    - §2 step 4: lights off from power-on (see T007); relay click not yet observed.
 - [ ] T034 [US2] On-device, [quickstart.md](quickstart.md): §3 steps 1–4 (no saved network; wrong password: restore, setup network still there, time to the result ≤ 22 s; connected device doesn't keep the window open; typo on a lamp never set up: details erased, unlimited setup network after replugging) (SC-004, SC-005, FR-009, FR-013).
-- [ ] T035 [US2] On-device: quickstart §4 (the setup network stays stable while the saved network is retried). If a phone is dropped, switch the adapter to the research R3 fallback (station off while `hasClient()`) in `lib/Esp8266Wifi/Esp8266SetupPortal.cpp`, repeat §4, and record the decision in research.md R3.
+
+  Partly done (2026-12-16, `develop` 84b63d7 flashed over USB as release build `0.5.0`, serial log at 115200; lamp started by power-on or reset over USB (labeled)):
+    - §3 step 2: passed (saved network unreachable by MAC filter instead of a wrong saved password): wrong password → `NewNetworkFailed` about 11 s after Save (≤ 22 s), setup network stayed open, phone stayed connected; after being let back in the lamp joined with its old, correct details. Found: the new window counted from Save, not from the failure (fixed on `feature/004-wifi-reconnect-followup`).
+    - §3 step 3: passed: phone connected without entering anything, setup network closed 5 min after the restarted window began.
+    - §3 step 4: partly: flash erased, wrong password → `NewNetworkFailed`; after a reset the setup network opened at once (1.2 s, no first attempt): failed details erased. "Stays beyond 5 min" not shown: see the open finding below.
+    - §3 step 1: partly: with no saved network the setup network opened at once; entering the correct details → joined (`/wifi/status` `firstJoinAfterSeconds: 309`). "Stays beyond 5 min, phone not dropped" not shown.
+    - **Open finding:** with no saved network and the phone on the setup network, the lamp restarted twice (22:11:52 and 22:13:07 container time), without a crash report; the serial port was found switched to 9600 baud afterwards. Likely a reset of the USB serial chip by the passthrough (usbipd/WSL), not proven. Next: print the reset reason at start-up and repeat §3 step 1.
+- [X] T035 [US2] On-device: quickstart §4 (the setup network stays stable while the saved network is retried). If a phone is dropped, switch the adapter to the research R3 fallback (station off while `hasClient()`) in `lib/Esp8266Wifi/Esp8266SetupPortal.cpp`, repeat §4, and record the decision in research.md R3.
+
+  Done (2026-12-16, `develop` 84b63d7 flashed over USB as release build `0.5.0`, serial log at 115200; lamp started by power-on or reset over USB (labeled)): phone on `FairyLight-Setup` from opening to close (about 9 min) while the lamp retried its saved network: not dropped. The R3 fallback is not needed.
 - [ ] T036 [US3] On-device, [quickstart.md](quickstart.md): §5 steps 1–2 (router restart with the lights on, update check while offline) and §7 (no password in the log), all from the serial log; `/wifi/status` comes with PR 5 (SC-002).
+
+  Partly done (2026-12-16, `develop` 84b63d7 flashed over USB as release build `0.5.0`, serial log at 115200; lamp started by power-on or reset over USB (labeled)):
+    - §5 step 1: passed (2.4 GHz network renamed in the FRITZ!Box): lights on, `Lost`, lights stayed on (owner observed), `Rejoined … after 687 s` seconds after the network was back; `http://esp8266.local/` answers after the rejoin.
+    - §5 step 2 (update check while offline): not run; needs a debug build with a short update interval.
+    - §7: passed: the Wi-Fi password appears nowhere in the serial log of all steps (searched for it); `/wifi/status` has no name, address or password.
 - [X] T037 README:
   - Wi-Fi behavior: the 5-minute setup window per power-on, retries every 30 s, the lights unchanged on loss, how to reconfigure;
   - update the setup-network limitation (now limited to 5 minutes per power-on);
@@ -313,7 +335,9 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
 
   Update the construction in `src/main.cpp`.
 - [X] T051 [US4] README endpoint list: add `/wifi/status`. It is read-only, unauthenticated, home network only, and contains no secrets (Principle IV).
-- [ ] T052 PR 5 evidence, per [quickstart.md](quickstart.md): native tests, builds and sizes, upload, on-device quickstart §8 (status values after a normal start; two outages of about 5 min in one boot: `losses: 2`, `lastLossSeconds` within 10 s of the log, SC-006) and §7 (no network name or password in the reply). Open the PR to `develop` and report it to the owner.
+- [X] T052 PR 5 evidence, per [quickstart.md](quickstart.md): native tests, builds and sizes, upload, on-device quickstart §8 (status values after a normal start; two outages of about 5 min in one boot: `losses: 2`, `lastLossSeconds` within 10 s of the log, SC-006) and §7 (no network name or password in the reply). Open the PR to `develop` and report it to the owner.
+
+  Done (2026-12-16, `develop` 84b63d7 flashed over USB as release build `0.5.0`, serial log at 115200; lamp started by power-on or reset over USB (labeled)): §8 step 1 after a normal start: `losses: 0`, `lastLossSeconds: null`, `startedBySelfRestart: false`. §8 step 2: two outages in one boot (687 s, 325 s): `losses: 2`, `lastLossSeconds: 325`, equal to the log. §7: no secrets in the reply.
 
 **Checkpoint**: All four user stories are complete.
 

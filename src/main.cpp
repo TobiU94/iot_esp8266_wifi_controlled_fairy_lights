@@ -110,7 +110,7 @@ void logWifiEvent(const WifiEvent &event)
         Serial.printf("SetupClosed (%s)\n", closeReasonText(event.closeReason));
         break;
     case WifiEventType::NewNetworkFailed:
-        Serial.println("NewNetworkFailed: previous details kept; setup network stays open");
+        Serial.println("NewNetworkFailed: previous details kept (none on a lamp never set up); setup network stays open");
         break;
     case WifiEventType::SelfRestart:
         // The restart follows on the next loop() pass (FR-012).
