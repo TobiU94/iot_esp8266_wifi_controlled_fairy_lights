@@ -201,14 +201,14 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
 
 **Purpose**: Real hardware behind the contracts. This is the riskiest step: it is where the WiFiManager workarounds (research R1, R3, R6) meet real hardware.
 
-- [ ] T027 [P] [US1] Create `lib/Esp8266Wifi/Esp8266WifiStation.h/.cpp` implementing `IWifiStation` (contracts/core-boundaries.md):
+- [X] T027 [P] [US1] Create `lib/Esp8266Wifi/Esp8266WifiStation.h/.cpp` implementing `IWifiStation` (contracts/core-boundaries.md):
   - `hasSavedNetwork()` checks for a non-empty saved SSID (the SDK's saved config, `wifi_station_get_config_default`), without logging it;
   - `tryJoin()` is `WiFi.begin()` without arguments, and doesn't write to flash;
   - `isJoined()` is `WiFi.isConnected()`;
   - at construction: `WiFi.persistent(false)` (research R6b, no accidental flash writes) and `WiFi.setAutoReconnect(true)`.
 
   Add the header comment "verification: on-device, quickstart §2 and §5; unverified until then".
-- [ ] T028 [P] [US2] Create `lib/Esp8266Wifi/Esp8266SetupPortal.h/.cpp` implementing `ISetupPortal` with a member `WiFiManager`:
+- [X] T028 [P] [US2] Create `lib/Esp8266Wifi/Esp8266SetupPortal.h/.cpp` implementing `ISetupPortal` with a member `WiFiManager`:
   - setup: `setConfigPortalBlocking(false)`, `setConfigPortalTimeout(0)`, `setSaveConnectTimeout(20)`, `setBreakAfterConfig(true)`, **`setDisableConfigPortal(false)`** (so a failed save doesn't shut the portal, research R6), `setDebugOutput(false)`, and a save callback;
   - `open()` calls `startConfigPortal("FairyLight-Setup")`, then, **only if a network is saved**, switches the station back on and calls `WiFi.begin()` (research R1, R3; no search on a lamp never set up);
   - `close()` is `stopConfigPortal()`;
@@ -216,29 +216,29 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
   - `process()` returns `NewNetworkJoined` or `NewNetworkFailed`, the latter after restoring the old details (research R6).
 
   Record the ≤ 22 s blocking bound in a comment (research R5, FR-013 exception). In `platformio.ini`, pin `tzapu/WiFiManager@2.0.17` exactly in `env:nodemcuv2-base` (research R6a).
-- [ ] T029 [US2] In `lib/Esp8266Wifi/Esp8266SetupPortal.cpp`, implement the old-network restore of research R6:
+- [X] T029 [US2] In `lib/Esp8266Wifi/Esp8266SetupPortal.cpp`, implement the old-network restore of research R6:
   - read the saved SSID and password into private members once, at construction or before the first `open()`;
   - on a failed save, write them back with `WiFi.persistent(true); WiFi.begin(old…); WiFi.persistent(false)`;
   - with no old details (a lamp never set up), erase the failed details: `WiFi.persistent(true); WiFi.disconnect(true); WiFi.persistent(false)`, so the lamp stays "not set up" (FR-005, FR-009);
   - never print them; zero the buffers in the destructor.
-- [ ] T030 [US1] Rewrite the composition in `src/main.cpp`:
+- [X] T030 [US1] Rewrite the composition in `src/main.cpp`:
   - construct `Esp8266WifiStation`, `Esp8266SetupPortal` and `WifiSupervisor`, with `WifiTimes` from `include/wifi_config.h`;
   - remove `initializeNetwork()`, `autoConnect()` and the unreachable restart branch with `delay(3000)`;
   - in `setup()`: `Serial.begin`, `relay.begin()`, `supervisor.begin()`;
   - in `loop()`: `supervisor.tick()`. On the first `joinedOnce()`, call `wallClock.begin()`, `webServer.begin()` and `mdns.begin("esp8266", WiFi.localIP())` once, in that order (research R5, R9);
   - keep `webServer.handleClient()`, `mdns.update()` and `otaUpdater.tick()` running only after the first join.
-- [ ] T031 [US3] In `src/main.cpp`, log each `WifiEvent` on the serial output (FR-015):
+- [X] T031 [US3] In `src/main.cpp`, log each `WifiEvent` on the serial output (FR-015):
   - for `Joined` and `Rejoined`, the network name and IP address, plus the outage length for `Rejoined`;
   - for `SetupClosed`, its reason;
   - never the password.
 
   Use `Serial.printf` with fixed text (no `String` concatenation).
-- [ ] T032 Firmware builds of `src/main.cpp` and `lib/Esp8266Wifi/`: `pio run -e nodemcuv2-release`, and a debug build with short times (`PLATFORMIO_BUILD_FLAGS` command in the quickstart prerequisites). Fix warnings. Record sizes against T001.
+- [X] T032 Firmware builds of `src/main.cpp` and `lib/Esp8266Wifi/`: `pio run -e nodemcuv2-release`, and a debug build with short times (`PLATFORMIO_BUILD_FLAGS` command in the quickstart prerequisites). Fix warnings. Record sizes against T001.
 - [ ] T033 [US1] On-device, [quickstart.md](quickstart.md): §2 steps 1–4 (power-on paths), release build, one run per step (router back after 2 and 15 min) (SC-001).
 - [ ] T034 [US2] On-device, [quickstart.md](quickstart.md): §3 steps 1–4 (no saved network; wrong password: restore, setup network still there, time to the result ≤ 22 s; connected device doesn't keep the window open; typo on a lamp never set up: details erased, unlimited setup network after replugging) (SC-004, SC-005, FR-009, FR-013).
 - [ ] T035 [US2] On-device: quickstart §4 (the setup network stays stable while the saved network is retried). If a phone is dropped, switch the adapter to the research R3 fallback (station off while `hasClient()`) in `lib/Esp8266Wifi/Esp8266SetupPortal.cpp`, repeat §4, and record the decision in research.md R3.
 - [ ] T036 [US3] On-device, [quickstart.md](quickstart.md): §5 steps 1–2 (router restart with the lights on, update check while offline) and §7 (no password in the log), all from the serial log; `/wifi/status` comes with PR 5 (SC-002).
-- [ ] T037 README:
+- [X] T037 README:
   - Wi-Fi behavior: the 5-minute setup window per power-on, retries every 30 s, the lights unchanged on loss, how to reconfigure;
   - update the setup-network limitation (now limited to 5 minutes per power-on);
   - label the Wi-Fi behavior as verified on device only for the steps T033–T036 actually ran.
