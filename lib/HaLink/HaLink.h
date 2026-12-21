@@ -122,6 +122,13 @@ public:
     void onMessage(const char *topic, const std::uint8_t *payload, std::size_t length) override;
 
 private:
+    void refreshUptime();
+    std::uint64_t uptimeNow() const;
+    LinkEvent tickConnected(const NetworkInfo &network);
+    LinkEvent attempt(const NetworkInfo &network);
+    void announce(const NetworkInfo &network);
+    bool publishState();
+
     enum class MessageKind
     {
         None,

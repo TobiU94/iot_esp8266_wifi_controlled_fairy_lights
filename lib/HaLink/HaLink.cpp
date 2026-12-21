@@ -1,5 +1,22 @@
 #include "HaLink.h"
 
+#include <cstring>
+
+namespace
+{
+    LinkEvent eventOf(LinkEventType type)
+    {
+        LinkEvent event;
+        event.type = type;
+        return event;
+    }
+
+    bool payloadIs(const std::uint8_t *payload, std::size_t length, const char *text)
+    {
+        return length == std::strlen(text) && std::memcmp(payload, text, length) == 0;
+    }
+}
+
 HaLink::HaLink(IBrokerClient &client, BrokerSettingsService &settings, ILightControl &lightControl,
                const ILightState &lightState, const IClock &clock, const LampIdentity &identity,
                const char *firmwareVersion, LinkTimes times)
@@ -13,22 +30,194 @@ HaLink::HaLink(IBrokerClient &client, BrokerSettingsService &settings, ILightCon
 
 void HaLink::begin()
 {
+    _topics = HaMessages::makeTopics(_identity);
+    _lastSeenMs = _clock.millis();
+    _seenRevision = _settings.revision();
+    _seenRetryRequests = _settings.retryRequests();
+    switch (_settings.state())
+    {
+    case SettingsState::Empty:
+        _phase = LinkPhase::Off;
+        break;
+    case SettingsState::Valid:
+        _phase = LinkPhase::Connecting;
+        _nextAttemptAt = _uptimeMs; // due now
+        break;
+    case SettingsState::Invalid:
+        break;
+    }
 }
 
 LinkEvent HaLink::tick(const NetworkInfo &network)
 {
+    refreshUptime();
+
+    switch (_phase)
+    {
+    case LinkPhase::Off:
+        return LinkEvent{};
+    case LinkPhase::Connected:
+        return tickConnected(network);
+    case LinkPhase::Connecting:
+    case LinkPhase::Failing:
+        break;
+    }
+    if (!network.joined || _uptimeMs < _nextAttemptAt)
+    {
+        return LinkEvent{};
+    }
+    return attempt(network);
+}
+
+LinkEvent HaLink::tickConnected(const NetworkInfo &network)
+{
+    if (!_client.isConnected())
+    {
+        _phase = LinkPhase::Connecting;
+        _nextAttemptAt = _uptimeMs; // due now
+        LinkEvent event = eventOf(LinkEventType::Connecting);
+        event.cause = ConnectingCause::Lost;
+        return event;
+    }
+
+    // At most one message per tick; onMessage() only records it.
+    _message = MessageKind::None;
+    _client.poll(*this);
+    switch (_message)
+    {
+    case MessageKind::On:
+    case MessageKind::Off:
+    {
+        const bool on = _message == MessageKind::On;
+        if (on)
+        {
+            _lightControl.turnOn();
+        }
+        else
+        {
+            _lightControl.turnOff();
+        }
+        LinkEvent event = eventOf(LinkEventType::Command);
+        event.on = on;
+        return event;
+    }
+    case MessageKind::Ignored:
+    {
+        // Nothing switches; HA is told the real state again (FR-008).
+        _forceReport = true;
+        LinkEvent event = eventOf(LinkEventType::CommandIgnored);
+        event.payloadLength = _messageLength;
+        return event;
+    }
+    case MessageKind::HaOnline:
+    case MessageKind::None:
+        break;
+    }
+
+    if (_forceReport)
+    {
+        const bool on = _lightState.lightsOn();
+        if (publishState())
+        {
+            LinkEvent event = eventOf(LinkEventType::StateReported);
+            event.on = on;
+            return event;
+        }
+    }
     (void)network;
     return LinkEvent{};
 }
 
+LinkEvent HaLink::attempt(const NetworkInfo &network)
+{
+    ConnectOptions options;
+    options.clientId = _identity.id;
+    options.willTopic = _topics.availability;
+    options.keepAliveSeconds = _times.keepAliveSeconds;
+    const ConnectResult result = _client.connect(_settings.settings(), options);
+    if (result != ConnectResult::Connected)
+    {
+        return LinkEvent{};
+    }
+    _phase = LinkPhase::Connected;
+    _reason = LinkReason::None;
+    _failures = 0;
+    _connectedAt = _uptimeMs;
+    _everUp = true;
+
+    // Delete a command retained while the lamp was away before subscribing,
+    // so none is delivered (research R4); then announce (FR-004).
+    _client.publish(_topics.command, "", true);
+    _client.subscribe(_topics.command);
+    _client.subscribe(HaMessages::HA_STATUS_TOPIC);
+    announce(network);
+    return eventOf(LinkEventType::Connected);
+}
+
+void HaLink::announce(const NetworkInfo &network)
+{
+    char config[HaMessages::CONFIG_BUFFER_SIZE];
+    if (HaMessages::formatDiscoveryConfig(_identity, _firmwareVersion, network.address, config, sizeof(config)))
+    {
+        _client.publish(_topics.config, config, true);
+    }
+    _client.publish(_topics.availability, HaMessages::ONLINE, true);
+    publishState();
+}
+
+bool HaLink::publishState()
+{
+    const bool on = _lightState.lightsOn();
+    if (!_client.publish(_topics.state, on ? HaMessages::ON : HaMessages::OFF, true))
+    {
+        _forceReport = true; // try again on the next tick
+        return false;
+    }
+    _hasReported = true;
+    _reportedOn = on;
+    _forceReport = false;
+    return true;
+}
+
 LinkStatus HaLink::status() const
 {
-    return LinkStatus{};
+    LinkStatus status;
+    status.state = _phase;
+    return status;
 }
 
 void HaLink::onMessage(const char *topic, const std::uint8_t *payload, std::size_t length)
 {
-    (void)topic;
-    (void)payload;
-    (void)length;
+    if (std::strcmp(topic, _topics.command) == 0)
+    {
+        if (payloadIs(payload, length, HaMessages::ON))
+        {
+            _message = MessageKind::On;
+        }
+        else if (payloadIs(payload, length, HaMessages::OFF))
+        {
+            _message = MessageKind::Off;
+        }
+        else
+        {
+            _message = MessageKind::Ignored;
+            _messageLength = length;
+        }
+    }
+    else if (std::strcmp(topic, HaMessages::HA_STATUS_TOPIC) == 0 && payloadIs(payload, length, HaMessages::ONLINE))
+    {
+        _message = MessageKind::HaOnline;
+    }
+}
+
+void HaLink::refreshUptime()
+{
+    const std::uint32_t now = _clock.millis();
+    _uptimeMs += static_cast<std::uint32_t>(now - _lastSeenMs); // wrap-safe delta
+    _lastSeenMs = now;
+}
+
+std::uint64_t HaLink::uptimeNow() const
+{
+    return _uptimeMs + static_cast<std::uint32_t>(_clock.millis() - _lastSeenMs);
 }
