@@ -136,7 +136,7 @@ stored safely and survive restarts. Nothing connects yet.
 
 ### Types
 
-- [ ] T010 [US5] Create `lib/BrokerSettings/BrokerSettingsDependencies.h` with
+- [X] T010 [US5] Create `lib/BrokerSettings/BrokerSettingsDependencies.h` with
   `ISettingsStorage` (contracts/core-boundaries.md), and `lib/BrokerSettings/BrokerSettings.h`
   with `BrokerSettings` (data-model.md `BrokerSettings.address`, `BrokerSettings.port`,
   `BrokerSettings.user`, `BrokerSettings.password`, as fixed `char` arrays of 64, 64 and 128),
@@ -147,24 +147,24 @@ stored safely and survive restarts. Nothing connects yet.
   (`lib/BrokerSettings/BrokerSettingsCodec.h`, `encode`/`decode`, record size constant) and
   `BrokerSettingsService` (`lib/BrokerSettings/BrokerSettingsService.h`) with stub `.cpp`
   files.
-- [ ] T011 [P] [US5] Create `test/mocks/MockBrokerSettingsDependencies.h` with
+- [X] T011 [P] [US5] Create `test/mocks/MockBrokerSettingsDependencies.h` with
   `MockSettingsStorage` (`read`, `write`).
 
 ### Tests (write first; they must fail)
 
-- [ ] T012 [US5] Write `test/test_broker_settings/test_broker_settings_codec.cpp` for the record
+- [X] T012 [US5] Write `test/test_broker_settings/test_broker_settings_codec.cpp` for the record
   layout (data-model.md "SettingsRecord"): offsets and size 267; little-endian port; CRC-32
   over bytes 0–262; round trip of settings at the maximum lengths; an erased sector (all
   `0xFF`) and a wrong magic decode as `Empty`; a flipped byte, a wrong version, a missing NUL
   terminator decode as `Invalid`.
-- [ ] T013 [US5] Write `test/test_broker_settings/test_broker_settings_validation.cpp` for
+- [X] T013 [US5] Write `test/test_broker_settings/test_broker_settings_validation.cpp` for
   every rule of data-model.md "Validation" (`BrokerSettings.address`, `BrokerSettings.port`,
   `BrokerSettings.user`, `BrokerSettings.password`), each with its exact message: valid IP and
   host names; empty address; 63 vs. 64 chars for address and user, 127 vs. 128 for the
   password; leading or trailing `.`/`-`; `homeassistant.local` (research R8); port `0`, `1`,
   `65535`, `65536`, `abc`, empty; control characters in user and password; a password with an
   empty user.
-- [ ] T014 [US5] Write `test/test_broker_settings/test_broker_settings_service.cpp` with
+- [X] T014 [US5] Write `test/test_broker_settings/test_broker_settings_service.cpp` with
   `StrictMock<MockSettingsStorage>`:
   - `load()`: `Empty`, `Valid`, `Invalid` (from T012 cases), and a stored record whose values
     fail validation gives `Invalid`; `revision()` changes only when the result differs from
@@ -186,7 +186,7 @@ stored safely and survive restarts. Nothing connects yet.
   - `submit()` with `write()` returning false: `StorageFailed`, settings and revision
     unchanged.
   - `view()` never contains the password, only whether one is stored (FR-020b, FR-022).
-- [ ] T015 [P] [US5] Declare `formatSettingsPage(...)` and `HaSettingsPage::BUFFER_SIZE` in
+- [X] T015 [P] [US5] Declare `formatSettingsPage(...)` and `HaSettingsPage::BUFFER_SIZE` in
   the new `lib/HaSettingsPage/HaSettingsPage.h` with a stub, then write
   `test/test_ha_settings_page/test_ha_settings_page.cpp` (contracts/ha-http.md
   `GET /ha/settings`): form `method="post"` to `/ha/settings` with the four field names; values
@@ -197,19 +197,19 @@ stored safely and survive restarts. Nothing connects yet.
 
 ### Implementation
 
-- [ ] T016 [US5] Implement `lib/BrokerSettings/BrokerSettingsCodec.cpp` and the validation in
+- [X] T016 [US5] Implement `lib/BrokerSettings/BrokerSettingsCodec.cpp` and the validation in
   `lib/BrokerSettings/BrokerSettings.cpp` until T012 and T013 pass: the record layout of
   data-model.md "SettingsRecord", and the limits of data-model.md `BrokerSettings.address`,
   `BrokerSettings.port`, `BrokerSettings.user` and `BrokerSettings.password`.
-- [ ] T017 [US5] Implement `lib/BrokerSettings/BrokerSettingsService.cpp` until T014 passes:
+- [X] T017 [US5] Implement `lib/BrokerSettings/BrokerSettingsService.cpp` until T014 passes:
   merging, the revision and retry request counters, and the save limits (data-model.md
   "Merging", "Revision", "Save limits").
-- [ ] T018 [P] [US5] Implement `lib/HaSettingsPage/HaSettingsPage.cpp` until T015 passes.
-- [ ] T019 [P] [US5] Create `lib/Esp8266Ha/Esp8266SettingsStorage.h/.cpp` implementing
+- [X] T018 [P] [US5] Implement `lib/HaSettingsPage/HaSettingsPage.cpp` until T015 passes.
+- [X] T019 [P] [US5] Create `lib/Esp8266Ha/Esp8266SettingsStorage.h/.cpp` implementing
   `ISettingsStorage` with the core `EEPROM` library (research R7): `begin(record size)`, copy,
   `commit()` on write, `end()` after each operation so the RAM buffer is freed. Header comment:
   verification route quickstart §3 steps 4–5 and §9, unverified until then.
-- [ ] T020 [US5] In `lib/LightWebServer/LightWebServer.h/.cpp` (contracts/ha-http.md):
+- [X] T020 [US5] In `lib/LightWebServer/LightWebServer.h/.cpp` (contracts/ha-http.md):
   - take `BrokerSettingsService&`;
   - `GET /ha/settings` → `formatSettingsPage` into a `static` buffer, link line "HA link: not
     available in this firmware yet";
@@ -221,17 +221,31 @@ stored safely and survive restarts. Nothing connects yet.
   - on `Saved`, log `[ha <ms>] settings saved: address <a>, port <p>, user <u>` (FR-021a),
     never the password;
   - help text: the two `/ha/settings` lines.
-- [ ] T021 [US5] In `src/main.cpp`, construct `Esp8266SettingsStorage` and
+- [X] T021 [US5] In `src/main.cpp`, construct `Esp8266SettingsStorage` and
   `BrokerSettingsService` (with `systemClock`), call `load()` in `setup()`, and pass the
   service to the web server.
-- [ ] T022 [US5] README: the settings page, what it stores, that it's unauthenticated and the
+- [X] T022 [US5] README: the settings page, what it stores, that it's unauthenticated and the
   broker connection will be unencrypted (spec "Network exposure", known limitations), and
   that the link itself comes in a later release.
-- [ ] T023 [US5] PR 2 evidence, per quickstart: native tests, release build with sizes, board
+- [X] T023 [US5] PR 2 evidence, per quickstart: native tests, release build with sizes, board
   upload, on-device §3 steps 1, 4, 5 (save, reopen, password field empty, survives an RTS
   reset and a USB re-flash) and §6 steps 2, 6 and 7 (invalid forms, `<script>` shown as text,
   the wear limits; the "reconnecting now" part of step 7 waits for PR 5).
   Grep the serial log for the dummy password (§8 step 1, partial). Open the PR and report it.
+  Done 2026-12-21: 341 of 341 native tests (+50 settings, +9 page); release build flash
+  510,589 B (+6,756 against PR 1), RAM 39,444 B (+2,972; the page buffer is allocated per
+  request); uploaded by USB as 0.6.0. On-device: §3 step 1; §3 steps 4–5 without HA (save,
+  reopen with the password field empty and "stored", an unchanged save writes nothing, the
+  settings survived an RTS reset and a USB re-flash); §6 step 2 (all eight invalid forms
+  refused with their message, 127-character password accepted), step 6 (`<script>` escaped),
+  step 7 (a change within 10 s → 429, write 21 → 429, an unchanged save still answered, saving
+  worked again after an RTS reset); clearing the address kept port, user and password, clearing
+  the user dropped the password; PUT, DELETE, PATCH → 405; every save logged, the dummy
+  password in no log line or page. One boot's update check failed once (`connection failed`)
+  and its retry 60 s later succeeded; 5 of 5 HTTPS fetches by `/ota/status` alternated with
+  settings pages succeeded. Deviation: while the link is missing, the page says "Saved." and
+  "No changes; nothing saved" instead of the contract's texts, which promise a connection;
+  T056 restores them.
 
 **Checkpoint**: settings can be entered and survive restarts; no broker traffic yet.
 
@@ -491,7 +505,9 @@ once, before the installer; `HaLink` publishes `offline` and disconnects inside 
   - log each `LinkEvent` as `[ha <ms>] …` (FR-021a, FR-013b); never a payload or the password.
 - [ ] T056 [US2] In `lib/LightWebServer/LightWebServer.cpp`, log web switches as
   `[light <ms>] /on -> on` and `[light <ms>] /off -> off` (FR-013b). Replace the settings page's
-  "not available" line with the link state from `HaLink::status()` (take `const HaLink&`).
+  "not available" line with the link state from `HaLink::status()` (take `const HaLink&`), and
+  restore the contract's save messages ("Saved. The lamp connects within a minute.", "No
+  changes; reconnecting now"; PR 2 used texts without a promise of a connection).
 - [ ] T057 [US1] Firmware builds: `pio run -e nodemcuv2-release` and a debug build with
   `OTA_CHECK_INTERVAL_MS=300000`. Fix warnings. Record sizes against research R13 (FR-018).
 - [ ] T058 [US1] On-device, quickstart §2 (no settings: unchanged; SC-006) and §3 steps 2–3, 6
