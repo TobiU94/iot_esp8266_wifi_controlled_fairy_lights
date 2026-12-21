@@ -75,6 +75,61 @@ The planning note fits the constitution; this spec sharpens two points:
   (`/`); the owner renames lamps in HA (FR-003). Reason: unique without extra settings; HA
   keeps the owner's name across restarts and updates.
 
+### Session 2026-12-21
+
+- Q: While the lamp runs an update check or installs firmware (both block the lamp's work
+  loop: a version lookup 3–6 s normally, 15 s for a silent server, up to about 100 s; an
+  install 25–31 s, accepted in spec 002 / PR #64), which time limits still apply? → A: The
+  time limits apply only while no update check or install runs. During one, commands wait
+  until it ends and the last one wins; the link survives a lookup of up to 15 s; longer
+  blocks may show the lamp unavailable in HA (known limitation); the 60 s limit after a
+  power cut stays (FR-013, FR-013a). Reason: testable limits, honest about the accepted
+  blocking, no non-blocking update check (finding C5) pulled into this spec.
+- Q: Should switching and answer times be measured on the lamp (from arrival of a request or
+  command until it switches, answers or reports) rather than end to end from the phone or
+  HA? → A: On the lamp, checked against timestamps in its serial log; end-to-end times are
+  recorded but are not pass/fail, and Wi-Fi delays are a known limitation (FR-013b).
+  Reason: the home Wi-Fi already delays 1–2 % of web requests by 1–3 s (spec 002, finding
+  SC-007), independent of the firmware.
+- Q: Should each lamp appear in HA as a light or as a switch? → A: As a light, on/off only (no
+  brightness, no color) (FR-001). Reason: it is a lamp, so HA's light lists, "all lights off"
+  actions and voice commands about lights should include it; changing the type later would
+  give it a new entity in HA and break automations.
+- Q: Which HA link events should the lamp write to its serial log? → A: Each change of link
+  state (connecting, connected, failing with reason, off) with the uptime in ms, and each
+  settings change (address and user, never the password); failed retries within the same
+  state are not logged, the status shows their count (FR-021a). Reason: like the Wi-Fi log of
+  spec 004; gives on-device checks their timestamps without flooding the log during outages.
+- Q: When the owner clears the broker address, should the lamp remove itself from HA or stay
+  there as unavailable? → A: Stay as unavailable; the owner deletes the device in HA by hand
+  if it's no longer wanted (FR-020d). Reason: name, room and automations survive switching
+  the link off and on again.
+
+### Session 2026-12-21 (after analysis of plan and tasks)
+
+- Q: The settings page is unauthenticated and every save rewrites flash, which wears out
+  after a limited number of writes; how should saves be limited? → A: No write when nothing
+  changed (an unchanged save only makes the lamp reconnect at once), at most one save every
+  10 seconds, at most 20 saves per power-on (FR-020f). Reason: a script or a web page could
+  otherwise wear the flash out in about a day, a fault no update can repair.
+- Q: A broker that accepts the connection but never answers makes one connection attempt
+  block for up to 1.6 s (the MQTT library waits for its answer in whole seconds); accept or
+  change the library? → A: Accept, as a documented known limitation (FR-013, FR-014).
+  Reason: rare (mainly while the broker starts), short, no lasting effect; the library is
+  well understood.
+- Q: During an install HA could keep showing the lamp available for up to about 45 s, while
+  commands sent then are lost; reword, or have the lamp say "offline" first? → A: The lamp
+  publishes "offline" right before an install starts, and reconnects if the install fails
+  (FR-016a). Reason: HA shows the true situation at once.
+- Q: The owner changes the broker user but leaves the password field empty; keep the stored
+  password, or refuse? → A: Refuse with a message; a changed user needs its password
+  (FR-020b). Reason: catches the mistake on the page, never sends one account's password
+  with another account's name.
+- Q: Which limits apply to the settings fields? → A: Address and user at most 63
+  characters, password at most 127; names ending in `.local` are refused with a message
+  (the lamp can't resolve them); clearing the address keeps port, user and password
+  (FR-019, FR-020c).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Switch a lamp from the Home Assistant app (Priority: P1)
@@ -95,9 +150,9 @@ same broker: the lamp appears in HA, and toggling it in HA switches the relay.
    the lamp starts, **Then** HA lists a new device for this lamp with one on/off control,
    without any change to HA's configuration files.
 2. **Given** the lamp shown in HA and the lights off, **When** the owner switches it on in
-   HA, **Then** the relay switches on within 1 second and HA shows it on.
+   HA, **Then** the relay switches on within 1 second (FR-013b) and HA shows it on.
 3. **Given** the lights on, **When** the owner switches it off in HA, **Then** the relay
-   switches off within 1 second and HA shows it off.
+   switches off within 1 second (FR-013b) and HA shows it off.
 4. **Given** two or more lamps on the same broker, **When** they start, **Then** each
    appears in HA as its own device with its own control and a distinct default name whose
    suffix matches the one on that lamp's help page, and switching one leaves the others
@@ -123,7 +178,7 @@ state it shows.
 **Acceptance Scenarios**:
 
 1. **Given** the lamp shown off in HA, **When** someone switches it on via `/on`, **Then**
-   HA shows it on within 2 seconds.
+   the lamp reports it on within 2 seconds (FR-013b) and HA shows it on.
 2. **Given** the lamp on, **When** HA restarts, **Then** after HA is back, it shows the lamp
    on without the lamp restarting and without the owner doing anything.
 3. **Given** the lamp on, **When** the lamp restarts (power cut, update), **Then** the lamp
@@ -173,7 +228,8 @@ web addresses and let it run an update check; then repeat with no broker setting
 **Acceptance Scenarios**:
 
 1. **Given** broker settings entered but the broker unreachable, **When** someone calls
-   `/on` or `/off`, **Then** the lamp answers and switches within 1 second, every time.
+   `/on` or `/off` while no update check or install runs (FR-013a), **Then** the lamp
+   answers and switches within 1 second (FR-013b), every time.
 2. **Given** the broker unreachable for longer than the update interval, **Then** update
    checks happen on schedule and a newer release is installed as usual.
 3. **Given** no broker settings, **Then** the lamp makes no broker connection attempts and
@@ -213,11 +269,13 @@ the link state; enter a wrong password and check that the status says so.
    port and user, but never the password; **When** the owner saves with the password
    field left empty, **Then** the stored password is kept.
 5. **Given** the settings page, **When** the owner saves an invalid value (empty user with
-   a password, port outside 1–65535), **Then** the lamp rejects it with a message, keeps
-   the previous settings, and the HA link continues unchanged.
+   a password, port outside 1–65535, a `.local` address, a changed user without its
+   password, a field over its length limit), **Then** the lamp rejects it with a message,
+   keeps the previous settings, and the HA link continues unchanged.
 6. **Given** the settings page, **When** the owner clears the broker address and saves,
-   **Then** the lamp disconnects, HA shows it unavailable, and it stops all connection
-   attempts.
+   **Then** the lamp disconnects, HA shows it unavailable (the device stays in HA), and it
+   stops all connection attempts. **When** the owner enters broker settings again, **Then**
+   the lamp re-appears as the same device, with its name, room and automations in HA.
 7. **Given** any link state, **When** the owner reads the lamp's status, **Then** it shows
    whether the HA link is off (not configured), connecting, connected, or failing, and for
    a failure the reason (broker unreachable, login refused, settings invalid), how long ago
@@ -247,12 +305,23 @@ the link state; enter a wrong password and check that the status says so.
   the lamp treats them as invalid, keeps the HA link off, reports "settings invalid" in its
   status, and the owner re-enters them on the settings page. Wi-Fi and web control are
   unaffected.
+- **Saving the settings fails** (the flash write doesn't complete): the page says so, the
+  previous settings stay in use, and the HA link continues unchanged.
+- **Many saves in a row** (a script, or a web page submitting the form in the background):
+  at most one save every 10 seconds and 20 per power-on are written (FR-020f); further
+  saves are refused with a message until the time has passed or the lamp is restarted.
 - **Wi-Fi drops**: the relay keeps its state (spec 004 FR-011); the link reconnects after
   Wi-Fi returns. The broker link starts only after the lamp's first join of a boot, like
   the web server and update checks (spec 004).
-- **Firmware update in progress**: the lamp is unavailable in HA during the install and
-  restart, then re-appears (lights off, FR-012). No reconnect attempt delays or interrupts
-  an install.
+- **Firmware update in progress**: right before the install starts, the lamp tells HA it
+  is unavailable (FR-016a). Commands sent during the install and restart are lost. After the
+  restart it re-appears with the lights off (FR-012). If the install fails, the lamp keeps
+  running its previous firmware and re-appears within the limits of FR-011. No reconnect
+  attempt delays or interrupts an install.
+- **Command from HA during an update check**: the lamp acts on it when the check ends
+  (FR-013a); if several arrive, the last one wins. A check of up to 15 s keeps the lamp
+  available in HA; a longer one may show it unavailable until the check ends, then it
+  re-appears with its state (FR-004).
 - **Several lamps, one broker**: identities never collide (FR-002).
 - **Lamp moved to another HA / broker**: new settings, same lamp identity; the old HA keeps
   a stale device that the owner deletes by hand.
@@ -265,7 +334,9 @@ the link state; enter a wrong password and check that the status says so.
 
 - **FR-001**: With valid broker settings, the lamp MUST announce itself to HA through HA's
   standard automatic discovery, so that HA creates a device with one on/off control without
-  changes to HA configuration files.
+  changes to HA configuration files. The control MUST be a light that supports on/off only
+  (no brightness, no color), so it appears among HA's lights and in actions and voice
+  commands for lights.
 - **FR-002**: Each lamp MUST have a stable identity derived from its hardware, unchanged by
   restarts, firmware updates and new broker or Wi-Fi settings, and unique among lamps.
 - **FR-003**: The device information shown in HA MUST include a default name made of
@@ -306,9 +377,31 @@ the link state; enter a wrong password and check that the status says so.
 
 - **FR-013**: While the broker is unreachable, refuses the login, or the settings are invalid,
   the lamp MUST keep answering web requests within 1 second and MUST keep its update checks
-  and installs working.
+  and installs working. Exception: while a broker accepts the connection but doesn't answer,
+  an answer MAY take up to 1.6 seconds, at most once per connection attempt (FR-014); this
+  MUST be documented as a known limitation.
+- **FR-013a**: The time limits of this spec for switching, reporting and answering (FR-005,
+  FR-006, FR-013, FR-020d) apply while no update check or install runs. An update check or
+  install blocks the lamp (spec 002: a version lookup takes 3–6 s normally, 15 s for a silent
+  server, up to about 100 s; an install 25–31 s); during it:
+  - commands from HA and web requests wait until it ends; then the lamp acts on them in
+    order of arrival, so the last one wins;
+  - the broker link MUST survive a block of up to 15 s without HA showing the lamp
+    unavailable;
+  - a longer block MAY show the lamp unavailable in HA; afterwards it MUST re-appear with
+    its state within the limits of FR-011. This MUST be documented as a known limitation;
+  - the limit of FR-011 after the lamp loses power or network stays 60 seconds.
+- **FR-013b**: The time limits for switching, reporting and answering (FR-005, FR-006,
+  FR-013) count on the lamp, from the arrival of a command or web request until the relay
+  switches, the answer is sent or the state report is sent. The lamp's serial log MUST record,
+  with its uptime in milliseconds, each command and web request that switches the relay, the
+  switch, and the state report, so the limits can be checked. Delays between the lamp and the
+  phone, browser or HA (home Wi-Fi, broker, HA) are outside these limits; they are recorded
+  in on-device checks and MUST be documented as a known limitation.
 - **FR-014**: No single connection attempt MAY hold up the lamp's other work for longer than
-  a documented bound, which the plan MUST set and justify (target: well below 1 second).
+  a documented bound, which the plan MUST set and justify: at most 0.3 seconds when the
+  broker's host is off, and at most 1.6 seconds when a broker accepts the connection but
+  doesn't answer.
 - **FR-015**: After a failed connection, the lamp MUST retry on its own:
   - broker unreachable: first retry after 5 seconds, then doubling, capped at 30 seconds, so
     the lamp is back in HA within 60 seconds after the broker returns (Story 3);
@@ -316,16 +409,21 @@ the link state; enter a wrong password and check that the status says so.
   - saving new settings (FR-020d) starts an attempt right away, regardless of the wait.
 - **FR-016**: The lamp MUST NOT attempt a broker connection while a firmware install is in
   progress, and the HA link MUST NOT delay the start of an install.
+- **FR-016a**: Right before a firmware install starts (automatic or requested), the lamp
+  MUST tell HA it is unavailable and close the broker link. If the install fails and the lamp
+  keeps running, it MUST reconnect at once and re-appear in HA.
 - **FR-017**: Without broker settings, the lamp MUST make no broker connection attempts.
 - **FR-018**: The new firmware MUST still fit the OTA flash budget (Principle III); the plan
   MUST report the size and memory growth.
 
 **Settings and status**
 
-- **FR-019**: The owner MUST be able to enter broker address, port (default 1883), user and
-  password on the lamp's settings page (FR-020), stored on the lamp and kept across restarts
-  and firmware updates. Empty address means "HA link off". The Wi-Fi setup page
-  (`FairyLight-Setup`) MUST stay unchanged.
+- **FR-019**: The owner MUST be able to enter broker address (IP address or host name, at
+  most 63 characters), port (default 1883), user (at most 63 characters) and password (at
+  most 127 characters) on the lamp's settings page (FR-020), stored on the lamp and kept
+  across restarts and firmware updates. Empty address means "HA link off"; clearing it keeps
+  the stored port, user and password. The Wi-Fi setup page (`FairyLight-Setup`) MUST stay
+  unchanged.
 - **FR-020**: The owner MUST be able to view and change the broker settings at any time on
   a settings page of the lamp's web interface, without re-entering Wi-Fi and without a
   restart:
@@ -333,16 +431,33 @@ the link state; enter a wrong password and check that the status says so.
     a form submission (not by opening an address), so link previews and browser prefetch
     can't change settings.
   - **FR-020b**: The page MUST NOT reveal the stored password; an empty password field on
-    save MUST keep the stored password.
+    save MUST keep the stored password, unless the user was changed: then the save MUST be
+    refused with a message asking for the new user's password. An empty user means no login
+    and drops the stored password.
   - **FR-020c**: Invalid input MUST be rejected with a message, keeping the previous
-    settings unchanged (Principle II, invalid state).
+    settings unchanged (Principle II, invalid state). Invalid includes: a field over its
+    limit (FR-019), a port outside 1–65535, a password with an empty user, and an address
+    ending in `.local` (the lamp can't resolve such names; the message asks for the IP
+    address).
   - **FR-020d**: Valid new settings MUST be stored and used for a new connection within
-    60 seconds; an empty broker address switches the HA link off (FR-017).
+    60 seconds; an empty broker address switches the HA link off (FR-017). Switching it off
+    MUST leave the device in HA, shown unavailable, and MUST NOT remove its announcement;
+    removing an unwanted device is done by hand in HA.
   - **FR-020e**: Saving MUST NOT block the lamp beyond the bound of FR-014.
+  - **FR-020f**: To protect the flash from wear, saving MUST NOT write when nothing changed
+    (such a save MUST start a connection attempt at once instead; it counts toward the
+    10-second limit but not toward the 20), MUST write at most once every 10 seconds, and at
+    most 20 times per power-on. A refused save MUST say why and keep
+    the previous settings.
 - **FR-021**: A read-only status address of the lamp, listed in its help text (`/`), MUST
   report the link state (off, connecting, connected,
   failing), for failures the reason (unreachable, login refused, settings invalid), the
   number of failed attempts in a row, and how long ago the link was last up.
+- **FR-021a**: The lamp's serial log MUST record, with its uptime in milliseconds, each change
+  of the link state (connecting, connected, failing with its reason, off) and each change of
+  the broker settings (address, port and user; never the password, FR-022). A failed retry
+  that doesn't change the state or reason MUST NOT add a log line; the status (FR-021)
+  counts it.
 - **FR-022**: The broker password MUST NOT be compiled into firmware, committed, written to
   logs, published to the broker, or included in any web response (Principle IV).
 
@@ -360,8 +475,18 @@ the link state; enter a wrong password and check that the status says so.
 | Normal | Connected | Commands and state flow | Available, correct state | Status: connected |
 | Not configured | No broker address | No attempts; web-only as today | No device | Status: off |
 | Degraded | Wi-Fi up, broker down or not reachable | Retries with backoff; web control and updates unaffected | Unavailable | Status: failing, unreachable, count, last-up age |
+| Degraded | Update check or install running (lamp blocked, FR-013a) | Commands wait until it ends, last wins | Available for blocks up to 15 s; may show unavailable for longer ones | — (the update status of spec 002 shows the check) |
 | Unavailable | Lamp powered off or Wi-Fi down | Nothing to do (relay keeps state while powered) | Unavailable within 60 s | — |
 | Invalid | Login refused, settings invalid, unknown command | Login/settings: slow retry, reported. Command: ignored, state re-reported, logged | Unavailable / unchanged state | Status: failing with reason; log entry |
+
+Settings storage (the lamp's flash):
+
+| State | Example | Lamp's reaction | Seen on the lamp |
+|---|---|---|---|
+| Normal | Settings read and saved | Used for the link | Settings page shows them |
+| Degraded | Save refused by the wear limits (FR-020f) | Nothing written; previous settings kept | Page says why |
+| Unavailable | The flash write doesn't complete | Previous settings kept; link unchanged | Page: "Could not save; previous settings kept" |
+| Invalid | Stored record unreadable or corrupt (power cut while saving) | Link off as `settingsInvalid`, re-read every 5 minutes | Status: failing, settings invalid |
 
 Not detectable by the lamp: whether HA itself is running (only the broker is visible), and
 whether the light actually lights (no relay feedback). Consequence: HA may show "on" for a
@@ -381,7 +506,8 @@ Authentication: the command channel is protected by the broker's login. The sett
 already switch the lamp via `/on` and `/off`; through the settings page they can at most cut
 the lamp off from HA or point it at a broker of their own, and they can't read the stored
 password. A web page the owner visits on any device in the home network could also submit
-the form in the background, with the same consequences. This MUST be documented as a known
+the form in the background, with the same consequences; because each save writes flash, the
+wear limits of FR-020f keep this from damaging the lamp. This MUST be documented as a known
 limitation; the signed-request idea in the backlog
 (`endpoint_authentication_signed_requests.md`) would close it later. The connection
 between lamp and broker is unencrypted on the home network, so the broker password and
@@ -406,15 +532,19 @@ web addresses stay unauthenticated, as already documented in the backlog note
 
 - **SC-001**: After entering broker settings, the lamp appears in HA within 1 minute, with no
   HA configuration file edited.
-- **SC-002**: In 20 of 20 switches from the HA app, the light follows within 1 second.
-- **SC-003**: In 20 of 20 switches via the lamp's web address, HA shows the new state within
-  2 seconds.
+- **SC-002**: In 20 of 20 switches from the HA app, made while no update check or install
+  runs, the relay switches within 1 second of the command's arrival, as the lamp's serial log
+  shows (FR-013b). The end-to-end time in HA is recorded.
+- **SC-003**: In 20 of 20 switches via the lamp's web address, made while no update check or
+  install runs, the lamp sends the new state to the broker within 2 seconds of the switch, as
+  its serial log shows (FR-013b). The time until HA shows it is recorded.
 - **SC-004**: After the lamp's power is cut, HA shows it unavailable within 60 seconds; after
   power returns, available with the right state within 60 seconds of the lamp's network
   connection.
-- **SC-005**: With the broker stopped for one hour, every web switch during that hour answers
-  within 1 second, and the lamp completes an update check (and an install, when a newer
-  release exists) during the outage.
+- **SC-005**: With the broker stopped for one hour, every web switch during that hour made
+  while no update check or install runs is answered within 1 second of its arrival, as the
+  lamp's serial log shows (FR-013b), and the lamp completes an update check (and an install,
+  when a newer release exists) during the outage.
 - **SC-006**: A lamp without broker settings passes every existing test and on-device check
   unchanged.
 - **SC-007**: The broker password appears in none of: repository, published firmware,
@@ -422,7 +552,10 @@ web addresses stay unauthenticated, as already documented in the backlog note
 - **SC-008**: After an HA restart, the lamp shows the correct state in HA within 1 minute
   without touching the lamp.
 - **SC-009**: A full OTA update cycle on a lamp with the HA link active succeeds, and the lamp
-  re-appears in HA with the new firmware version (on-device check, Principle III).
+  re-appears in HA with the new firmware version (on-device check, Principle III). The first
+  release with the link can't be updated *from* a release that has it; it verifies the update
+  path with the link active and the settings surviving an update, and SC-009 is completed with
+  the next release that contains the link.
 
 ## Assumptions
 
@@ -431,8 +564,6 @@ web addresses stay unauthenticated, as already documented in the backlog note
   (planning note, "HA side"). If not, the RESTful-switch fallback applies (Overview).
 - Lamps and broker are on the same trusted home network; no access from outside the home.
 - One control per lamp: the relay is on/off only (no brightness, no color).
-- HA's "light" vs "switch" presentation is a detail for the plan; it must offer plain on/off
-  and should show as a light in HA's light lists and voice assistants.
 - Default broker port 1883, unencrypted (see Network exposure).
 - The lamp's own status reports cover the time since the last restart, like the update
   check status of spec 002.
