@@ -726,8 +726,8 @@ namespace
 
     // A whole loss-and-rejoin cycle makes only the expected calls: the
     // StrictMocks fail on anything else. The supervisor can't switch the
-    // lights at all: the relay is not among its dependencies, and from T039
-    // on it only reads ILightState (FR-011).
+    // lights at all: the relay is not among its dependencies, and it only
+    // reads the lights through a const ILightState& (FR-011, FR-012).
     TEST_F(WifiSupervisorTest, LossAndRejoinMakeOnlyTheExpectedCalls)
     {
         reachJoined();
