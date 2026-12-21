@@ -76,6 +76,10 @@ Follow the surrounding code:
   `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks`
   → `/speckit-analyze` → `/speckit-implement`. Use `/speckit-assess-*` to
   assess an idea first, and `/speckit-bug-*` for bugs.
+- **Wrap-up.** When a feature or bug fix is merged (and, for firmware,
+  released and back-merged), the owner runs `/feature-wrapup <NNN>`. It reports
+  stale tasks, statuses, comments and docs, fixes them in one docs PR after
+  approval, and removes the feature's merged branches.
 - **Test-first.** The Bug Triage skills add tests together with the fix, but
   Principle VI still requires a native test that fails because of the bug
   *first*.
