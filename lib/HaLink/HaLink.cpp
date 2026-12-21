@@ -44,6 +44,7 @@ void HaLink::begin()
         _nextAttemptAt = _uptimeMs; // due now
         break;
     case SettingsState::Invalid:
+        _held = failSettingsInvalid(); // logged by the first tick
         break;
     }
 }
@@ -53,12 +54,42 @@ LinkEvent HaLink::tick(const NetworkInfo &network)
     refreshUptime();
 
     // Back on the Wi-Fi: attempt at once, without waiting for the backoff
-    // (research R12).
+    // (research R12). Invalid settings keep their slow re-read, which needs
+    // no Wi-Fi.
     const bool rejoined = network.joined && !_wasJoined;
     _wasJoined = network.joined;
-    if (rejoined && (_phase == LinkPhase::Connecting || _phase == LinkPhase::Failing))
+    if (rejoined && (_phase == LinkPhase::Connecting || _phase == LinkPhase::Failing)
+        && _reason != LinkReason::SettingsInvalid)
     {
         _nextAttemptAt = _uptimeMs;
+    }
+
+    if (_held.type != LinkEventType::None)
+    {
+        const LinkEvent event = _held;
+        _held = LinkEvent{};
+        return event;
+    }
+
+    // New settings take effect at once (FR-020d).
+    if (_settings.revision() != _seenRevision)
+    {
+        return applySettings();
+    }
+    // An unchanged save asks for an attempt now (FR-020f); a connected or
+    // switched-off link has nothing to retry.
+    if (_settings.retryRequests() != _seenRetryRequests)
+    {
+        _seenRetryRequests = _settings.retryRequests();
+        if (_phase == LinkPhase::Connecting || _phase == LinkPhase::Failing)
+        {
+            _phase = LinkPhase::Connecting;
+            _reason = LinkReason::None;
+            _nextAttemptAt = _uptimeMs;
+            LinkEvent event = eventOf(LinkEventType::Connecting);
+            event.cause = ConnectingCause::RetryRequested;
+            return event;
+        }
     }
 
     switch (_phase)
@@ -71,11 +102,79 @@ LinkEvent HaLink::tick(const NetworkInfo &network)
     case LinkPhase::Failing:
         break;
     }
-    if (!network.joined || _uptimeMs < _nextAttemptAt)
+    return tickWaiting(network);
+}
+
+LinkEvent HaLink::tickWaiting(const NetworkInfo &network)
+{
+    if (_uptimeMs < _nextAttemptAt)
+    {
+        return LinkEvent{};
+    }
+    // Invalid stored settings are read again on the slow schedule; that
+    // needs no Wi-Fi.
+    if (_phase == LinkPhase::Failing && _reason == LinkReason::SettingsInvalid)
+    {
+        _settings.load();
+        if (_settings.revision() != _seenRevision)
+        {
+            return applySettings();
+        }
+        ++_failures;
+        _nextAttemptAt = _uptimeMs + _times.slowRetryMs;
+        return LinkEvent{};
+    }
+    if (!network.joined)
     {
         return LinkEvent{};
     }
     return attempt(network);
+}
+
+LinkEvent HaLink::applySettings()
+{
+    _seenRevision = _settings.revision();
+    if (_phase == LinkPhase::Connected)
+    {
+        // A clean DISCONNECT suppresses the will, so say "offline" first.
+        // The config stays, so HA keeps the device (Q5).
+        _client.publish(_topics.availability, HaMessages::OFFLINE, true);
+        _client.disconnect();
+        _lastDownAt = _uptimeMs;
+    }
+    _failures = 0;
+    _reason = LinkReason::None;
+    switch (_settings.state())
+    {
+    case SettingsState::Empty:
+    {
+        const bool wasOff = _phase == LinkPhase::Off;
+        _phase = LinkPhase::Off;
+        return wasOff ? LinkEvent{} : eventOf(LinkEventType::Off);
+    }
+    case SettingsState::Valid:
+    {
+        _phase = LinkPhase::Connecting;
+        _nextAttemptAt = _uptimeMs;
+        LinkEvent event = eventOf(LinkEventType::Connecting);
+        event.cause = ConnectingCause::SettingsChanged;
+        return event;
+    }
+    case SettingsState::Invalid:
+        break;
+    }
+    return failSettingsInvalid();
+}
+
+LinkEvent HaLink::failSettingsInvalid()
+{
+    _phase = LinkPhase::Failing;
+    _reason = LinkReason::SettingsInvalid;
+    _failures = 1;
+    _nextAttemptAt = _uptimeMs + _times.slowRetryMs;
+    LinkEvent event = eventOf(LinkEventType::Failing);
+    event.reason = LinkReason::SettingsInvalid;
+    return event;
 }
 
 LinkEvent HaLink::tickConnected(const NetworkInfo &network)
@@ -203,12 +302,11 @@ std::uint32_t HaLink::waitAfterFailure(LinkReason reason) const
     {
         return _times.slowRetryMs;
     }
-    std::uint32_t wait = _times.retryFirstMs;
-    for (std::uint32_t i = 1; i < _failures && wait < _times.retryMaxMs; ++i)
-    {
-        wait *= 2;
-    }
-    return wait < _times.retryMaxMs ? wait : _times.retryMaxMs;
+    // retryFirstMs * 2^(failures - 1), without a loop; 2^20 already exceeds
+    // any sensible maximum, so the shift is capped there.
+    const std::uint32_t doublings = _failures > 21 ? 20 : (_failures > 0 ? _failures - 1 : 0);
+    const std::uint64_t wait = static_cast<std::uint64_t>(_times.retryFirstMs) << doublings;
+    return wait < _times.retryMaxMs ? static_cast<std::uint32_t>(wait) : _times.retryMaxMs;
 }
 
 void HaLink::announce(const NetworkInfo &network)

@@ -173,6 +173,30 @@ namespace
             return link.tick(joined());
         }
 
+        // Saves `address` (and the dummy user) through the settings page's
+        // service, 10 s after the last save so no limit applies.
+        void saveAddress(const char *address)
+        {
+            advance(10000);
+            EXPECT_CALL(storage, write(_, RECORD_SIZE)).WillOnce(Return(true));
+            SettingsForm form;
+            form.address = address;
+            form.port = "1883";
+            form.user = "lamps";
+            ASSERT_EQ(settings.submit(form).outcome, SubmitOutcome::Saved);
+        }
+
+        // An unchanged save: a retry request (FR-020f).
+        void requestRetry()
+        {
+            advance(10000);
+            SettingsForm form;
+            form.address = "192.168.178.20";
+            form.port = "1883";
+            form.user = "lamps";
+            ASSERT_EQ(settings.submit(form).outcome, SubmitOutcome::Unchanged);
+        }
+
         // One tick while connected in which nothing arrives.
         LinkEvent quietTick()
         {
@@ -527,6 +551,29 @@ TEST_F(HaLinkTest, UnreachableBrokerIsRetriedAfter5_10_20_30_30Seconds)
     }
 }
 
+TEST_F(HaLinkTest, WaitStays30SecondsAfterManyFailures)
+{
+    loadSettings(dummySettings());
+    link.begin();
+    EXPECT_CALL(client, connect(_, _)).WillRepeatedly(Return(ConnectResult::Unreachable));
+    link.tick(joined());
+    for (int i = 0; i < 40; ++i)
+    {
+        advance(30000);
+        link.tick(joined());
+    }
+    ASSERT_EQ(link.status().failuresInARow, 41u);
+
+    advance(29999);
+    EXPECT_CALL(client, connect(_, _)).Times(0);
+    link.tick(joined());
+    ::testing::Mock::VerifyAndClearExpectations(&client);
+    advance(1);
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+    link.tick(joined());
+    EXPECT_EQ(link.status().failuresInARow, 42u);
+}
+
 TEST_F(HaLinkTest, ConnectResetsTheFailures)
 {
     loadSettings(dummySettings());
@@ -641,4 +688,240 @@ TEST_F(HaLinkTest, StatusShowsTheBrokerButNeverTheLogin)
     const std::string bytes(reinterpret_cast<const char *>(&status), sizeof(status));
     EXPECT_EQ(bytes.find(DUMMY_PASSWORD), std::string::npos);
     EXPECT_EQ(bytes.find("lamps"), std::string::npos);
+}
+
+// --- User Story 4: off and invalid settings (FR-015, FR-017) ---
+
+TEST_F(HaLinkTest, NoSettingsMeansNoCallForAnHour)
+{
+    loadErased();
+    link.begin();
+
+    for (int i = 0; i < 3600; ++i)
+    {
+        advance(1000);
+        EXPECT_EQ(link.tick(joined()).type, LinkEventType::None);
+    }
+    const LinkStatus status = link.status();
+    EXPECT_EQ(status.state, LinkPhase::Off);
+    EXPECT_FALSE(status.hasBroker);
+}
+
+TEST_F(HaLinkTest, InvalidSettingsFailAndAreReadAgainEvery300Seconds)
+{
+    loadCorrupt();
+    link.begin();
+
+    const LinkEvent first = link.tick(joined());
+    EXPECT_EQ(first.type, LinkEventType::Failing);
+    EXPECT_EQ(first.reason, LinkReason::SettingsInvalid);
+    LinkStatus status = link.status();
+    EXPECT_EQ(status.state, LinkPhase::Failing);
+    EXPECT_EQ(status.reason, LinkReason::SettingsInvalid);
+    EXPECT_EQ(status.failuresInARow, 1u);
+    EXPECT_FALSE(status.hasBroker);
+
+    advance(299999);
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::None); // no read yet (StrictMock storage)
+    advance(1);
+    BrokerSettingsCodec::Record corrupt;
+    BrokerSettingsCodec::encode(dummySettings(), corrupt);
+    corrupt[BrokerSettingsCodec::CRC_OFFSET] ^= 0x01;
+    storeRecord(corrupt);
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::None); // the same invalid record: no event
+    EXPECT_EQ(link.status().failuresInARow, 2u);
+    EXPECT_EQ(link.status().state, LinkPhase::Failing);
+}
+
+TEST_F(HaLinkTest, InvalidSettingsAreReadAgainAlsoWithoutWifi)
+{
+    loadCorrupt();
+    link.begin();
+    link.tick(notJoined());
+    advance(300000);
+    BrokerSettingsCodec::Record corrupt;
+    BrokerSettingsCodec::encode(dummySettings(), corrupt);
+    corrupt[BrokerSettingsCodec::CRC_OFFSET] ^= 0x01;
+    storeRecord(corrupt);
+
+    link.tick(notJoined());
+
+    EXPECT_EQ(link.status().failuresInARow, 2u);
+}
+
+TEST_F(HaLinkTest, SettingsThatBecomeReadableStartConnecting)
+{
+    loadCorrupt();
+    link.begin();
+    link.tick(joined());
+    advance(300000);
+    BrokerSettingsCodec::Record valid;
+    BrokerSettingsCodec::encode(dummySettings(), valid);
+    storeRecord(valid);
+
+    const LinkEvent event = link.tick(joined());
+
+    EXPECT_EQ(event.type, LinkEventType::Connecting);
+    EXPECT_EQ(event.cause, ConnectingCause::SettingsChanged);
+    EXPECT_EQ(link.status().failuresInARow, 0u);
+    expectConnectSequence();
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::Connected);
+}
+
+TEST_F(HaLinkTest, RefusedLoginIsRetriedAfter300Seconds)
+{
+    loadSettings(dummySettings());
+    link.begin();
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::LoginRefused));
+
+    const LinkEvent first = link.tick(joined());
+
+    EXPECT_EQ(first.type, LinkEventType::Failing);
+    EXPECT_EQ(first.reason, LinkReason::LoginRefused);
+    advance(299999);
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::None);
+    advance(1);
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+    const LinkEvent changed = link.tick(joined()); // a new reason is an event again
+    EXPECT_EQ(changed.type, LinkEventType::Failing);
+    EXPECT_EQ(changed.reason, LinkReason::Unreachable);
+    EXPECT_EQ(link.status().failuresInARow, 2u);
+}
+
+// --- User Story 4: settings changes (FR-020d, Q5, research R5) ---
+
+TEST_F(HaLinkTest, NewSettingsWhileConnectedSayOfflineThenReconnect)
+{
+    startConnected();
+    saveAddress("192.168.178.21");
+    {
+        InSequence sequence;
+        EXPECT_CALL(client, publish(StrEq(AVAILABILITY_TOPIC), StrEq("offline"), true)).WillOnce(Return(true));
+        EXPECT_CALL(client, disconnect());
+    }
+
+    const LinkEvent event = link.tick(joined());
+
+    EXPECT_EQ(event.type, LinkEventType::Connecting);
+    EXPECT_EQ(event.cause, ConnectingCause::SettingsChanged);
+    EXPECT_CALL(client, connect(_, _))
+        .WillOnce(Invoke([](const BrokerSettings &used, const ConnectOptions &)
+                         {
+                             EXPECT_STREQ(used.address, "192.168.178.21");
+                             return ConnectResult::Unreachable; }));
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::Failing);
+    EXPECT_EQ(link.status().failuresInARow, 1u);
+}
+
+TEST_F(HaLinkTest, ClearedAddressSaysOfflineAndSwitchesOffButKeepsTheDevice)
+{
+    startConnected();
+    saveAddress("");
+    {
+        InSequence sequence;
+        EXPECT_CALL(client, publish(StrEq(AVAILABILITY_TOPIC), StrEq("offline"), true)).WillOnce(Return(true));
+        EXPECT_CALL(client, disconnect());
+    } // no publish on the config topic: the HA device stays (Q5)
+
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::Off);
+
+    const LinkStatus status = link.status();
+    EXPECT_EQ(status.state, LinkPhase::Off);
+    EXPECT_EQ(status.failuresInARow, 0u);
+    EXPECT_FALSE(status.hasBroker);
+    for (int i = 0; i < 100; ++i)
+    {
+        advance(60000);
+        EXPECT_EQ(link.tick(joined()).type, LinkEventType::None);
+    }
+}
+
+TEST_F(HaLinkTest, AddressEnteredAgainConnectsTheSameDevice)
+{
+    startConnected();
+    saveAddress("");
+    EXPECT_CALL(client, publish(StrEq(AVAILABILITY_TOPIC), StrEq("offline"), true)).WillOnce(Return(true));
+    EXPECT_CALL(client, disconnect());
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Off);
+    saveAddress("192.168.178.20");
+
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Connecting);
+    expectConnectSequence(); // the same ID, topics and config
+
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::Connected);
+}
+
+TEST_F(HaLinkTest, NewSettingsWhileFailingAttemptAtOnce)
+{
+    loadSettings(dummySettings());
+    link.begin();
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::LoginRefused));
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Failing); // next attempt in 300 s
+    saveAddress("192.168.178.21");
+
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Connecting);
+    EXPECT_EQ(link.status().failuresInARow, 0u);
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::Failing); // 10 s after the save, not 300 s
+}
+
+TEST_F(HaLinkTest, RetryRequestWhileFailingAttemptsAtOnce)
+{
+    loadSettings(dummySettings());
+    link.begin();
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::LoginRefused));
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Failing);
+    requestRetry();
+
+    const LinkEvent event = link.tick(joined());
+
+    EXPECT_EQ(event.type, LinkEventType::Connecting);
+    EXPECT_EQ(event.cause, ConnectingCause::RetryRequested);
+    expectConnectSequence();
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::Connected);
+}
+
+TEST_F(HaLinkTest, RetryRequestWhileConnectedChangesNothing)
+{
+    startConnected();
+    requestRetry();
+
+    EXPECT_EQ(quietTick().type, LinkEventType::None);
+    EXPECT_EQ(link.status().state, LinkPhase::Connected);
+}
+
+TEST_F(HaLinkTest, PasswordIsInNoEventOrStatus)
+{
+    startConnected();
+    const LinkStatus status = link.status();
+    const std::string statusBytes(reinterpret_cast<const char *>(&status), sizeof(status));
+    EXPECT_EQ(statusBytes.find(DUMMY_PASSWORD), std::string::npos);
+
+    saveAddress("192.168.178.21");
+    EXPECT_CALL(client, publish(StrEq(AVAILABILITY_TOPIC), StrEq("offline"), true)).WillOnce(Return(true));
+    EXPECT_CALL(client, disconnect());
+    const LinkEvent event = link.tick(joined());
+    const std::string eventBytes(reinterpret_cast<const char *>(&event), sizeof(event));
+    EXPECT_EQ(eventBytes.find(DUMMY_PASSWORD), std::string::npos);
+}
+
+TEST_F(HaLinkTest, RelayIsNotSwitchedBySettingsChanges)
+{
+    startConnected(true);
+    EXPECT_CALL(storage, write(_, RECORD_SIZE)).WillOnce(Return(true));
+    SettingsForm form;
+    form.address = "192.168.178.21";
+    form.port = "1883";
+    form.user = "lamps";
+    ASSERT_EQ(settings.submit(form).outcome, SubmitOutcome::Saved);
+    EXPECT_CALL(client, publish(StrEq(AVAILABILITY_TOPIC), StrEq("offline"), true)).WillOnce(Return(true));
+    EXPECT_CALL(client, disconnect());
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Connecting);
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Connected));
+    EXPECT_CALL(client, publish(_, _, true)).Times(4).WillRepeatedly(Return(true));
+    EXPECT_CALL(client, subscribe(_)).Times(2).WillRepeatedly(Return(true));
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Connected);
+
+    EXPECT_CALL(lightControl, turnOff());
+    EXPECT_EQ(tickWithMessage(COMMAND_TOPIC, "OFF").type, LinkEventType::Command);
 }

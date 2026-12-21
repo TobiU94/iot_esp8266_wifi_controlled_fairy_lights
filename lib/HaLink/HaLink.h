@@ -129,6 +129,9 @@ private:
     void announce(const NetworkInfo &network);
     bool publishState();
     LinkEvent lose(ConnectingCause cause);
+    LinkEvent applySettings();
+    LinkEvent failSettingsInvalid();
+    LinkEvent tickWaiting(const NetworkInfo &network);
     std::uint32_t waitAfterFailure(LinkReason reason) const;
 
     enum class MessageKind
