@@ -110,13 +110,19 @@ LinkEvent HaLink::tickConnected(const NetworkInfo &network)
         return event;
     }
     case MessageKind::HaOnline:
+        // HA restarted: announce again, so it has config, availability and
+        // state even if the broker lost its retained messages (FR-004).
+        announce(network);
+        return eventOf(LinkEventType::Reannounced);
     case MessageKind::None:
         break;
     }
 
-    if (_forceReport)
+    // Every switch, whatever its source, is reported: compare the commanded
+    // state with the one last reported (FR-006, research R9).
+    const bool on = _lightState.lightsOn();
+    if (_forceReport || !_hasReported || on != _reportedOn)
     {
-        const bool on = _lightState.lightsOn();
         if (publishState())
         {
             LinkEvent event = eventOf(LinkEventType::StateReported);
@@ -124,7 +130,6 @@ LinkEvent HaLink::tickConnected(const NetworkInfo &network)
             return event;
         }
     }
-    (void)network;
     return LinkEvent{};
 }
 
@@ -144,6 +149,7 @@ LinkEvent HaLink::attempt(const NetworkInfo &network)
     _failures = 0;
     _connectedAt = _uptimeMs;
     _everUp = true;
+    _hasReported = false;
 
     // Delete a command retained while the lamp was away before subscribing,
     // so none is delivered (research R4); then announce (FR-004).

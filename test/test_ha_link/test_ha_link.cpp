@@ -306,3 +306,141 @@ TEST_F(HaLinkTest, PollsOncePerTick)
         EXPECT_EQ(quietTick().type, LinkEventType::None);
     }
 }
+
+// --- User Story 2: reports (FR-006, FR-007, research R9) ---
+
+TEST_F(HaLinkTest, ReportsASwitchFromTheWebOnTheNextTick)
+{
+    startConnected();
+    lights.on = true; // as /on would
+    EXPECT_CALL(client, isConnected()).WillOnce(Return(true));
+    EXPECT_CALL(client, poll(_));
+    EXPECT_CALL(client, publish(StrEq(STATE_TOPIC), StrEq("ON"), true)).WillOnce(Return(true));
+
+    const LinkEvent event = link.tick(joined());
+
+    EXPECT_EQ(event.type, LinkEventType::StateReported);
+    EXPECT_TRUE(event.on);
+    EXPECT_EQ(quietTick().type, LinkEventType::None); // reported once
+}
+
+TEST_F(HaLinkTest, ReportsEverySwitch)
+{
+    startConnected();
+    for (bool on : {true, false, true})
+    {
+        lights.on = on;
+        EXPECT_CALL(client, isConnected()).WillOnce(Return(true));
+        EXPECT_CALL(client, poll(_));
+        EXPECT_CALL(client, publish(StrEq(STATE_TOPIC), StrEq(on ? "ON" : "OFF"), true)).WillOnce(Return(true));
+        EXPECT_EQ(link.tick(joined()).type, LinkEventType::StateReported);
+    }
+}
+
+TEST_F(HaLinkTest, NoChangeMeansNoReport)
+{
+    startConnected(true);
+
+    for (int i = 0; i < 10; ++i)
+    {
+        advance(1000);
+        EXPECT_EQ(quietTick().type, LinkEventType::None);
+    }
+}
+
+TEST_F(HaLinkTest, FailedReportIsRetriedOnTheNextTick)
+{
+    startConnected();
+    lights.on = true;
+    EXPECT_CALL(client, isConnected()).WillOnce(Return(true));
+    EXPECT_CALL(client, poll(_));
+    EXPECT_CALL(client, publish(StrEq(STATE_TOPIC), StrEq("ON"), true)).WillOnce(Return(false));
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::None);
+
+    EXPECT_CALL(client, isConnected()).WillOnce(Return(true));
+    EXPECT_CALL(client, poll(_));
+    EXPECT_CALL(client, publish(StrEq(STATE_TOPIC), StrEq("ON"), true)).WillOnce(Return(true));
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::StateReported);
+}
+
+TEST_F(HaLinkTest, FailedReportInTheAnnounceIsRetriedOnTheNextTick)
+{
+    loadSettings(dummySettings());
+    link.begin();
+    {
+        InSequence sequence;
+        EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Connected));
+        EXPECT_CALL(client, publish(StrEq(COMMAND_TOPIC), StrEq(""), true)).WillOnce(Return(true));
+        EXPECT_CALL(client, subscribe(_)).Times(2).WillRepeatedly(Return(true));
+        EXPECT_CALL(client, publish(StrEq(CONFIG_TOPIC), _, true)).WillOnce(Return(true));
+        EXPECT_CALL(client, publish(StrEq(AVAILABILITY_TOPIC), StrEq("online"), true)).WillOnce(Return(true));
+        EXPECT_CALL(client, publish(StrEq(STATE_TOPIC), StrEq("OFF"), true)).WillOnce(Return(false));
+    }
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Connected);
+
+    EXPECT_CALL(client, isConnected()).WillOnce(Return(true));
+    EXPECT_CALL(client, poll(_));
+    EXPECT_CALL(client, publish(StrEq(STATE_TOPIC), StrEq("OFF"), true)).WillOnce(Return(true));
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::StateReported);
+}
+
+TEST_F(HaLinkTest, RepeatedOnWhileOnSendsNoNewReport)
+{
+    startConnected(true);
+    EXPECT_CALL(lightControl, turnOn()); // idempotent on the relay
+
+    EXPECT_EQ(tickWithMessage(COMMAND_TOPIC, "ON").type, LinkEventType::Command);
+    EXPECT_EQ(quietTick().type, LinkEventType::None); // the state didn't change
+}
+
+TEST_F(HaLinkTest, CommandIsReportedOnceTheRelayFollows)
+{
+    startConnected();
+    EXPECT_CALL(lightControl, turnOn()).WillOnce(Invoke([this]()
+                                                        { lights.on = true; }));
+    ASSERT_EQ(tickWithMessage(COMMAND_TOPIC, "ON").type, LinkEventType::Command);
+
+    EXPECT_CALL(client, isConnected()).WillOnce(Return(true));
+    EXPECT_CALL(client, poll(_));
+    EXPECT_CALL(client, publish(StrEq(STATE_TOPIC), StrEq("ON"), true)).WillOnce(Return(true));
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::StateReported);
+}
+
+// --- User Story 2: HA restarts (FR-004, SC-008) ---
+
+TEST_F(HaLinkTest, HaOnlineAnnouncesAgain)
+{
+    startConnected(true);
+    EXPECT_CALL(client, isConnected()).WillOnce(Return(true));
+    EXPECT_CALL(client, poll(_)).WillOnce(Invoke(DeliverMessage(HA_STATUS_TOPIC, "online")));
+    expectAnnounce(true);
+
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::Reannounced);
+}
+
+TEST_F(HaLinkTest, OtherPayloadsOnHaStatusAreIgnored)
+{
+    startConnected();
+
+    for (const char *payload : {"offline", "Online", "", "online "})
+    {
+        EXPECT_EQ(tickWithMessage(HA_STATUS_TOPIC, payload).type, LinkEventType::None) << payload;
+    }
+}
+
+// --- User Story 2: only a command switches the relay (FR-012) ---
+
+TEST_F(HaLinkTest, RelayIsSwitchedOnlyByCommands)
+{
+    // StrictMock<MockLightControl>, in this fixture for every test: any
+    // turnOn()/turnOff() a test doesn't expect fails it. Here: connect, lose
+    // the link and reconnect with the lights on; only the command switches.
+    startConnected(true);
+    EXPECT_CALL(client, isConnected()).WillOnce(Return(false));
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Connecting);
+    expectConnectSequence(true);
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Connected);
+
+    EXPECT_CALL(lightControl, turnOff());
+    EXPECT_EQ(tickWithMessage(COMMAND_TOPIC, "OFF").type, LinkEventType::Command);
+}
