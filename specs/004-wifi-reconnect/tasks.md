@@ -317,8 +317,14 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
   - `restartForWifi()` writes the marker, then calls `ESP.restart()`.
 
   Add the header comment with the verification route. Replace the stub in `src/main.cpp`, log `SelfRestart` with its reason before the restart (FR-012), and print one start-up line "started by self-restart: yes/no" from `startedBySelfRestart()` (evidence for PR 4 before `/wifi/status` exists).
-- [ ] T045 [US3] Firmware builds and sizes. On-device, [quickstart.md](quickstart.md): §2 step 5 (router off 2 h from power-on, lights off) and §5 steps 3–4 (2 h with the lights on; 70 min loss with the lights off), release build, one run each, about 5 hours, from the serial log. Also confirm that after a power-on the start-up line says "started by self-restart: no" (SC-001, SC-003, SC-007).
-- [ ] T046 PR 4 evidence (native, builds, upload, on-device, each labeled). README: add the self-restart rule. Open the PR to `develop` and report it to the owner.
+- [X] T045 [US3] Firmware builds and sizes. On-device, [quickstart.md](quickstart.md): §2 step 5 (router off 2 h from power-on, lights off) and §5 steps 3–4 (2 h with the lights on; 70 min loss with the lights off), release build, one run each, about 5 hours, from the serial log. Also confirm that after a power-on the start-up line says "started by self-restart: no" (SC-001, SC-003, SC-007).
+
+  Done (2026-12-21, `feature/004-wifi-reconnect-followup` bcecf87 flashed over USB as release build `0.5.0` with the release times; RAM 36,344 B, flash 503,481 B; serial log at 115200; times UTC):
+    - §2 step 5: passed (start by a reset over USB while the lamp was locked out by the FRITZ!Box MAC filter, lights off): `SetupOpened` at 31 s, `SetupClosed (TimedOut)` 5 min later; `SelfRestart` at uptime 3600.1 s; next start `started by self-restart: yes`, `reset reason: Software/System restart`, no `SetupOpened`; let back in at 1 h 51 min → `Joined` within 2 min; `/wifi/status` `startedBySelfRestart: true`.
+    - §5 step 3: passed (2.4 GHz network renamed, lights on by `GET /on`): `Lost`, then 2 h without `SelfRestart`, lights on the whole time (owner observed); network back → `Rejoined … after 7252 s` within seconds; `/wifi/status` `losses: 1`, `lastLossSeconds: 7252`.
+    - §5 step 4: passed, with the network away for 2 h 11 min instead of 70 min (lights off by `GET /off`): `SelfRestart` 3600.0 s after `Lost` and again 3600.1 s after that boot; both starts `started by self-restart: yes`, `Software/System restart`, no `SetupOpened`; network back → `Joined` within seconds.
+    - After a power-on (USB unplugged and plugged in, see T007): `/wifi/status` `startedBySelfRestart: false`. The start-up line itself is printed before the USB passthrough brings the serial port back, so it was not captured after a power-on; after resets over USB it read `started by self-restart: no`.
+- [X] T046 PR 4 evidence (native, builds, upload, on-device, each labeled). README: add the self-restart rule. Open the PR to `develop` and report it to the owner. Done: PR #73, merged 2026-12-16; the on-device check T045 was run after the merge (see above, PR #75).
 
 **Checkpoint**: All of FR-012 holds.
 

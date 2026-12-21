@@ -134,7 +134,7 @@ How the lamp finds its way back onto Wi-Fi (spec 004):
 
 `lastLossSeconds` is the length of the last loss, or `null` if there was none since start. Like every endpoint it is unauthenticated and reachable only from the home network once the lamp is on it. It is read-only and contains no network name, address or password.
 
-Verified on a lamp (2026-12-16 and 2026-12-21, one lamp, firmware flashed over USB): the power-on paths, the setup network (no saved network, failed details, a connected phone), losses while running with the lights on, an update check while offline, and `/wifi/status`. The self-restart after 1 hour offline is proven by the native tests; its on-device check is pending. See `specs/004-wifi-reconnect/tasks.md` (T033–T036, T045, T052).
+Verified on a lamp (2026-12-16 and 2026-12-21, one lamp, firmware flashed over USB): the power-on paths, the setup network (no saved network, failed details, a connected phone), losses while running with the lights on, an update check while offline, `/wifi/status`, and the self-restart after 1 hour offline (with the lights off, twice in a row; never in 2 hours with the lights on). See `specs/004-wifi-reconnect/tasks.md` (T033–T036, T045, T052).
 
 Known limitations (current behavior):
 
