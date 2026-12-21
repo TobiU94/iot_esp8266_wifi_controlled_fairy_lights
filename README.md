@@ -103,3 +103,41 @@ Known limitations of installs and the lights:
 The lamp gets the real time over NTP: after connecting to Wi-Fi it sends UDP requests (port 123) to `pool.ntp.org` and `time.google.com`, and it may also use an NTP server the router announces (a FRITZ!Box does). The time is only used for `at`; checks and retries run on the lamp's own clock, so a lamp without NTP works the same, just with `at: null`.
 
 The endpoint is unauthenticated, like all endpoints of the lamp: anyone on the network can see the running and the published version, the check and install results with their reasons and ages, the failure count, the time until the next check, and a waiting update. None of it is secret.
+
+---
+
+### Wi-Fi and the Lights at Power-On
+
+The lamp joins its home Wi-Fi with details entered once through its own setup network, `FairyLight-Setup` (WiFiManager). The lights are off from power-on until a command switches them on, also while the lamp waits for Wi-Fi.
+
+How the lamp finds its way back onto Wi-Fi (spec 004):
+
+* **At power-on** it tries its saved network for 30 s. If that fails, the setup network `FairyLight-Setup` opens for **5 minutes**, once per power-on, while the lamp keeps trying the saved network. It closes as soon as the saved network is back, when new details have joined, or after the 5 minutes, also with a phone connected. Submitting details that don't work keeps the old network and gives another 5 minutes.
+* **With no saved network** (a new lamp) the setup network stays open until details are entered.
+* **Afterwards** the lamp retries its saved network every 30 s, without limit, however late the router comes back.
+* **When the connection drops** while the lamp runs, the lights stay as they are and the setup network does not open. The lamp retries every 30 s and is back within about 2 minutes of the router.
+* **As a last resort**, after 1 hour offline without a break (counted from power-on until the first connection, then from each loss) the lamp restarts itself, but only with the lights off, so the lights never go off by surprise. After such a restart the setup network stays closed; the lamp only retries its saved network and restarts again after each further hour offline. The serial log shows `started by self-restart: yes/no` at every start. A lamp that lost Wi-Fi with the lights on never restarts itself; if its connection gets stuck, unplug it.
+* **To enter a different network**, unplug the lamp and plug it in again while the saved network is out of reach (or turned off): the setup network then opens for 5 minutes.
+* The serial log (115200 baud) shows the chip's reset reason at every start (`reset reason: Power On`, `External System`, `Software/System restart`…) and every change: `Joined`, `Lost`, `Rejoined` with the outage length, `SetupOpened`, `SetupClosed` with its reason. It never shows the password.
+
+`GET /wifi/status` shows the connection history since start, for example after a night with router trouble:
+
+```json
+{
+  "firstJoinAfterSeconds": 42,
+  "joinedForSeconds": 3600,
+  "losses": 2,
+  "lastLossSeconds": 300,
+  "startedBySelfRestart": false
+}
+```
+
+`lastLossSeconds` is the length of the last loss, or `null` if there was none since start. Like every endpoint it is unauthenticated and reachable only from the home network once the lamp is on it. It is read-only and contains no network name, address or password.
+
+Verified on a lamp (2026-12-16 and 2026-12-21, one lamp, firmware flashed over USB): the power-on paths, the setup network (no saved network, failed details, a connected phone), losses while running with the lights on, an update check while offline, `/wifi/status`, and the self-restart after 1 hour offline (with the lights off, twice in a row; never in 2 hours with the lights on). See `specs/004-wifi-reconnect/tasks.md` (T033–T036, T045, T052).
+
+Known limitations (current behavior):
+
+* **The setup network is open.** `FairyLight-Setup` has no password. Anyone in radio range who joins it while it is open can enter a different network for the lamp and so take control of its lights. It is open only for 5 minutes after a power-on in which the saved network can't be reached, or for as long as no network is saved.
+* **Submitting details pauses the setup pages** for up to about 22 s while the lamp tries them.
+* **The relay pin before the firmware starts.** Between power-on and the start of the firmware (roughly 100–300 ms) the level of the relay pin (D1) is set by the hardware, not the firmware. Whether the relay clicks in that moment depends on the relay module.

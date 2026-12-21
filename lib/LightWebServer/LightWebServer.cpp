@@ -4,11 +4,14 @@
 #include "RelayController.h"
 #include "OtaUpdater.h"
 #include "OtaStatusJson.h"
+#include "WifiStatusJson.h"
 #include "ota_config.h"
 #include "BuildInfo.h"
 
-LightWebServer::LightWebServer(RelayController &relay, OtaUpdater &otaUpdater, const BuildInfo &buildInfo)
-    : _relay(relay), _otaUpdater(otaUpdater), _buildInfo(buildInfo), _server(80) {}
+LightWebServer::LightWebServer(RelayController &relay, OtaUpdater &otaUpdater, const BuildInfo &buildInfo,
+                               const WifiSupervisor &wifiSupervisor)
+    : _relay(relay), _otaUpdater(otaUpdater), _buildInfo(buildInfo), _wifiSupervisor(wifiSupervisor),
+      _server(80) {}
 
 void LightWebServer::begin()
 {
@@ -50,6 +53,18 @@ void LightWebServer::begin()
             //    apart from "invalid" and "valid" (200, see availableValid).
             _server.send(status.querySucceeded ? HTTP_CODE_OK : HTTP_CODE_SERVICE_UNAVAILABLE,
                          "application/json", jsonBuffer); });
+
+    // Read-only: record() changes nothing (specs/004-wifi-reconnect FR-017).
+    // No network name, address or password in the reply (contracts/wifi-status.md).
+    _server.on("/wifi/status", HTTP_GET, [this]()
+               {
+            static char jsonBuffer[WifiStatusJson::BUFFER_SIZE];
+            if (!formatWifiStatusJson(_wifiSupervisor.record(), jsonBuffer, sizeof(jsonBuffer)))
+            {
+                _server.send(HTTP_CODE_INTERNAL_SERVER_ERROR, "text/plain", "Wi-Fi status does not fit the response buffer");
+                return;
+            }
+            _server.send(HTTP_CODE_OK, "application/json", jsonBuffer); });
 
     _server.on("/ota/config", [this]()
                { 
