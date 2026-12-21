@@ -595,6 +595,55 @@ namespace
         EXPECT_EQ(closed.closeReason, SetupCloseReason::TimedOut);
     }
 
+    // Trying submitted details blocks process() for up to about 22 s (on the
+    // lamp: about 11 s). The new window counts from the failure, when
+    // process() returns, not from when it started (found on the lamp).
+    TEST_F(WifiSupervisorTest, NewNetworkFailedWindowCountsFromTheEndOfTheAttempt)
+    {
+        constexpr uint32_t ATTEMPT_MS = 11000;
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process()).WillRepeatedly(Return(PortalResult::Idle));
+        countTryJoins();
+        beginAt(0);
+        tickAt(FIRST_ATTEMPT_MS);
+
+        const uint32_t savedAt = FIRST_ATTEMPT_MS + 2000;
+        EXPECT_CALL(portal, process())
+            .WillOnce([this] {
+                clock.currentMs += ATTEMPT_MS; // the lamp tries the details
+                return PortalResult::NewNetworkFailed;
+            })
+            .WillRepeatedly(Return(PortalResult::Idle));
+        EXPECT_EQ(tickAt(savedAt).type, WifiEventType::NewNetworkFailed);
+        const uint32_t failedAt = savedAt + ATTEMPT_MS;
+
+        EXPECT_CALL(portal, close()).Times(0);
+        EXPECT_EQ(tickAt(failedAt + WINDOW_MS - 1).type, WifiEventType::None);
+        Mock::VerifyAndClearExpectations(&portal);
+        allowReads();
+
+        EXPECT_CALL(portal, process()).WillRepeatedly(Return(PortalResult::Idle));
+        EXPECT_CALL(portal, close()).Times(1);
+        EXPECT_EQ(tickAt(failedAt + WINDOW_MS).type, WifiEventType::SetupClosed);
+    }
+
+    TEST_F(WifiSupervisorTest, NewNetworkJoinedRecordsTheJoinAfterTheAttempt)
+    {
+        savedNetwork = false;
+        EXPECT_CALL(portal, open()).Times(1);
+        EXPECT_CALL(portal, process()).WillOnce([this] {
+            clock.currentMs += 11000; // the lamp tries the details
+            savedNetwork = true;
+            joined = true;
+            return PortalResult::NewNetworkJoined;
+        });
+        EXPECT_CALL(portal, close()).Times(1);
+        beginAt(0);
+        tickAt(10); // SetupOpened
+        tickAt(20000); // saved at 20 s, joined at 31 s
+        EXPECT_EQ(supervisor.record().firstJoinAfterSeconds, 31u);
+    }
+
     // ---- US3: loss and rejoin (T022) -----------------------------------
 
     TEST_F(WifiSupervisorTest, LossIsReportedAndCounted)

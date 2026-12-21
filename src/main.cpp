@@ -110,7 +110,7 @@ void logWifiEvent(const WifiEvent &event)
         Serial.printf("SetupClosed (%s)\n", closeReasonText(event.closeReason));
         break;
     case WifiEventType::NewNetworkFailed:
-        Serial.println("NewNetworkFailed: previous details kept; setup network stays open");
+        Serial.println("NewNetworkFailed: previous details kept (none on a lamp never set up); setup network stays open");
         break;
     case WifiEventType::SelfRestart:
         // The restart follows on the next loop() pass (FR-012).
@@ -152,6 +152,9 @@ void setup()
     Serial.begin(115200);
     restartControl.begin();
     Serial.printf("\nstarted by self-restart: %s\n", restartControl.startedBySelfRestart() ? "yes" : "no");
+    // The chip's own reset reason (power-on, watchdog, exception, software
+    // restart...), so an unexplained restart can be told apart in the log.
+    Serial.printf("reset reason: %s\n", ESP.getResetReason().c_str());
     wifiStation.begin();
     wifiSupervisor.begin();
 }

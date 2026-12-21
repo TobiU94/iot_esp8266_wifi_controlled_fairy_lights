@@ -162,6 +162,9 @@ WifiEvent WifiSupervisor::tickSetupWindow()
 {
     WifiEvent event;
     const PortalResult result = _portal.process();
+    // process() may have blocked for seconds trying submitted details: what
+    // follows (a restarted window, a join) happens now, not before it.
+    refreshUptime();
     if (result == PortalResult::NewNetworkJoined)
     {
         event = closeSetupJoined(SetupCloseReason::NewNetworkJoined);
@@ -201,6 +204,7 @@ WifiEvent WifiSupervisor::tickSetupOnly()
 {
     WifiEvent event;
     const PortalResult result = _portal.process();
+    refreshUptime(); // as in tickSetupWindow()
     if (result == PortalResult::NewNetworkJoined)
     {
         event = closeSetupJoined(SetupCloseReason::NewNetworkJoined);
