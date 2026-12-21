@@ -1,4 +1,26 @@
 <!--
+Sync Impact Report (1.0.2, 2026-12-21):
+- Version change: 1.0.1 -> 1.0.2 (PATCH: follow-up bookkeeping; no principle
+  or rule changes)
+- Modified principles: none
+- Added or removed sections: none
+- Templates reviewed: none affected (no rule changed)
+- Follow-up TODOs of 1.0.0 closed (evidence):
+  - CI triggers renamed to `develop`: `ci.yml` runs on pushes to `main` and
+    `develop` and on pull requests (PR #38, later #40)
+  - "Once the constitution is ratified" is no longer in CONTRIBUTING.md
+  - `main` merged back into `develop` by pull request (first PR #55, then
+    after every release: #58, #60, #63, #69, #77)
+  - Relay state after power-up, reset, OTA reboot and loss of connectivity
+    is specified (Principle II): spec 004 FR-010 (off from power-on and after
+    any restart, power or update, until a command) and FR-011 (unchanged on a
+    loss of connectivity), with its failure-state table; released in v0.6.0
+    and verified on a lamp
+- Follow-up TODOs still open (not part of this amendment):
+  - README.md: record the unauthenticated HTTP endpoints (`/on`, `/off`,
+    `/ota/*`, `/wifi/status`) as a known limitation (Principle IV); partly
+    done, to be revisited
+
 Sync Impact Report (1.0.1, 2026-12-12):
 - Version change: 1.0.0 -> 1.0.1 (PATCH: wording)
 - Modified principles: IV. Network Exposure and Credentials: dropped the
@@ -28,16 +50,17 @@ Sync Impact Report (1.0.0, 2026-12-11):
   checklist-template.md (no change required; they reference the constitution
   at runtime)
 - Follow-up TODOs (not part of this amendment):
-  - .github/workflows/ci.yml: triggers name `development`; change to `develop`
-    so pull requests into `develop` run the required checks (Branching and
-    Integration)
-  - CONTRIBUTING.md: drop "Once the constitution is ratified"; it now is
-  - Merge `main` back into `develop` once by pull request so both share
-    history before the first hotfix (Branching and Integration)
-  - Specify the relay's state after power-up, reset and OTA reboot
-    (Principle II); the current code turns it off in begin(), but no
+  - [closed in 1.0.2] .github/workflows/ci.yml: triggers name
+    `development`; change to `develop` so pull requests into `develop` run
+    the required checks (Branching and Integration)
+  - [closed in 1.0.2] CONTRIBUTING.md: drop "Once the constitution is
+    ratified"; it now is
+  - [closed in 1.0.2] Merge `main` back into `develop` once by pull request
+    so both share history before the first hotfix (Branching and Integration)
+  - [closed in 1.0.2] Specify the relay's state after power-up, reset and OTA
+    reboot (Principle II); the current code turns it off in begin(), but no
     specification approves that
-  - README.md: record the unauthenticated HTTP endpoints (`/on`, `/off`,
+  - [open] README.md: record the unauthenticated HTTP endpoints (`/on`, `/off`,
     `/ota/*`) as a known limitation (Principle IV)
 -->
 # WiFi-controlled Fairy Lights Bottle Lamps Constitution
@@ -298,4 +321,4 @@ implementation. Reviews SHALL verify test coverage, failure behavior, OTA
 recoverability, secret handling, evidence labeling, documentation alignment,
 and preservation of existing work.
 
-**Version**: 1.0.1 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-12
+**Version**: 1.0.2 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-21
