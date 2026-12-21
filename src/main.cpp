@@ -12,6 +12,7 @@
 #include "BuildInfo.h"
 #include "WifiSupervisor.h"
 #include "LampIdentity.h"
+#include "BrokerSettingsService.h"
 
 #include "Esp8266VersionSource.h"
 #include "Esp8266FirmwareInstaller.h"
@@ -20,6 +21,7 @@
 #include "Esp8266WifiStation.h"
 #include "Esp8266SetupPortal.h"
 #include "Esp8266RestartControl.h"
+#include "Esp8266SettingsStorage.h"
 
 MDNSResponder mdns;
 
@@ -65,7 +67,12 @@ WifiSupervisor wifiSupervisor(wifiStation,
 // (specs/003-home-assistant-integration research R6).
 LampIdentity lampIdentity{};
 
-LightWebServer webServer(relay, otaUpdater, buildInfo, wifiSupervisor, lampIdentity);
+// The Home Assistant broker settings, stored in flash and entered on
+// /ha/settings (specs/003-home-assistant-integration FR-019, research R7).
+Esp8266SettingsStorage settingsStorage;
+BrokerSettingsService brokerSettings(settingsStorage, systemClock);
+
+LightWebServer webServer(relay, otaUpdater, buildInfo, wifiSupervisor, lampIdentity, brokerSettings);
 
 bool networkServicesStarted = false;
 
@@ -166,6 +173,7 @@ void setup()
     WiFi.macAddress(mac);
     lampIdentity = makeLampIdentity(mac);
     Serial.printf("lamp: %s\n", lampIdentity.id);
+    brokerSettings.load();
 
     wifiSupervisor.begin();
 }

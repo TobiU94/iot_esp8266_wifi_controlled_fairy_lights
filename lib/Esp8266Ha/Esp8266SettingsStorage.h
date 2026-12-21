@@ -12,9 +12,10 @@
 // of ms. EEPROM.begin() can't report a failed flash read, so read() returns
 // true; the codec's CRC catches unreadable content.
 //
-// Verification: on-device, quickstart §3 steps 4-5 (settings survive a
-// restart and a USB re-flash) and §9 (they survive an OTA update).
-// Unverified until those run.
+// Verification: on-device, quickstart §3 steps 4-5: passed 2026-12-21
+// (specs/003-home-assistant-integration/tasks.md T023): the settings
+// survived an RTS reset and a USB re-flash. §9 (an OTA update) is still
+// unverified; it runs with the release.
 class Esp8266SettingsStorage : public ISettingsStorage
 {
 public:
