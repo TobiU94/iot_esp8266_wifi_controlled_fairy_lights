@@ -7,6 +7,14 @@ ESP8266 core 3.1.2 (`ESP8266WiFi`, `ESP8266mDNS`/LEAmDNS, SDK `user_interface.h`
 plan and research. Statements about library behavior below are **read from source**, not
 measured; each one that matters has an on-device step in [quickstart.md](quickstart.md).
 
+**Outcome (2026-12-21):** those steps have run on a lamp and confirm the source reading
+([tasks.md](tasks.md) T033–T036, T045). R1: with the new supervisor the lamp joins once the
+router is back, also after a closed setup window (§2 steps 2–3). R3: a phone on the setup
+network was not dropped while the saved network was retried (§4, T035), so the fallback was
+not needed. R6: failed details kept the old network, or were erased on a lamp never set up
+(§3 steps 2 and 4, T034). R7: the self-restart marker survived only software restarts
+(§2 step 5, §5 step 4, T045). The sections below keep the state at planning time.
+
 ## R1: Why the lamp gets stuck today
 
 **Finding** (source): `autoConnect("FairyLight-Setup")` tries the saved network once
