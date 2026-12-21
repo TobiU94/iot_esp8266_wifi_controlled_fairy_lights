@@ -13,7 +13,8 @@
 // FR-013 exception). close() blocks about 1 s (WiFiManager's shutdown delay).
 // Neither happens after the first join of a boot.
 //
-// Verification: on-device, quickstart §3 and §4; unverified until then.
+// Verification: on-device, quickstart §3 and §4: passed 2026-12-16 and
+// 2026-12-21 (specs/004-wifi-reconnect/tasks.md T034, T035).
 class Esp8266SetupPortal : public ISetupPortal
 {
 public:
