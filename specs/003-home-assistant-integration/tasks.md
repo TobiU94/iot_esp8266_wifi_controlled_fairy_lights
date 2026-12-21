@@ -92,31 +92,36 @@ share one adapter.
 **Purpose**: the identity and light contract that topics, IDs, the help page and the link
 all depend on.
 
-- [ ] T003 Create `lib/Hal/ILightControl.h` with `ILightControl` (`turnOn()`, `turnOff()`, a
+- [X] T003 Create `lib/Hal/ILightControl.h` with `ILightControl` (`turnOn()`, `turnOff()`, a
   virtual destructor) as in contracts/core-boundaries.md. Make `RelayController`
   (`lib/RelayController/RelayController.h/.cpp`) implement it with its existing methods
   (`override`). Commit as `refactor:`; all tests pass, release build succeeds.
-- [ ] T004 [P] Add `MockLightControl` (GoogleMock) to `test/mocks/MockHal.h`, and one test in
+- [X] T004 [P] Add `MockLightControl` (GoogleMock) to `test/mocks/MockHal.h`, and one test in
   `test/test_relay_controller/` that switches the relay through an `ILightControl&` and checks
   the pin writes and `lightsOn()`.
-- [ ] T005 [P] Declare `LampIdentity` in the new `lib/HaLink/LampIdentity.h` (data-model.md
+- [X] T005 [P] Declare `LampIdentity` in the new `lib/HaLink/LampIdentity.h` (data-model.md
   `LampIdentity.id`, `LampIdentity.suffix`, `LampIdentity.deviceName`) with a function that
   builds it from 6 MAC bytes, and a stub `.cpp` that returns empty strings.
-- [ ] T006 Write `test/test_lamp_identity/test_lamp_identity.cpp` (research R6): the exact ID,
+- [X] T006 Write `test/test_lamp_identity/test_lamp_identity.cpp` (research R6): the exact ID,
   suffix and device name for a known MAC; lower case in the ID and upper case in the suffix;
   leading zero bytes kept (`00:0A:…`); the suffix equals the last 6 digits of the ID. The
   tests fail against the stub.
-- [ ] T007 Implement `lib/HaLink/LampIdentity.cpp` until T006 passes, filling data-model.md
+- [X] T007 Implement `lib/HaLink/LampIdentity.cpp` until T006 passes, filling data-model.md
   `LampIdentity.id`, `LampIdentity.suffix` and `LampIdentity.deviceName`.
-- [ ] T008 In `src/main.cpp`, read the station MAC (`WiFi.macAddress(uint8_t*)`) in `setup()`
+- [X] T008 In `src/main.cpp`, read the station MAC (`WiFi.macAddress(uint8_t*)`) in `setup()`
   and build the `LampIdentity`. In `lib/LightWebServer/LightWebServer.h/.cpp`, take
   `const LampIdentity&` and put the suffix in the first help line ("Hello from ESP8266 WiFi
   Fairy Lights <suffix>!"); the help text becomes a buffer filled once in `begin()`
   (FR-003, FR-010, contracts/ha-http.md `GET /`).
-- [ ] T009 PR 1 evidence: native tests (count against T001), release build with sizes,
+- [X] T009 PR 1 evidence: native tests (count against T001), release build with sizes,
   board upload, on-device: `GET /` shows the suffix, and it matches the router name
   `ESP-<suffix>`; the other addresses answer as before. Open the PR to `develop` and report
   it to the owner.
+  Done 2026-12-21: 282 of 282 native tests (277 + 1 relay + 4 identity); release build flash
+  503,833 B (+360), RAM 36,472 B (+144; the help format moved to flash); uploaded by USB as
+  0.6.0; `GET /` starts "Hello from ESP8266 WiFi Fairy Lights 7AD611!", the serial log shows
+  `lamp: fairylights_bcddc27ad611`, and `/on`, `/off`, `/ota/version`, `/ota/config`,
+  `/build/info`, `/wifi/status` and a 404 answer as before.
 
 **Checkpoint**: identity exists and is visible; behavior otherwise unchanged.
 
