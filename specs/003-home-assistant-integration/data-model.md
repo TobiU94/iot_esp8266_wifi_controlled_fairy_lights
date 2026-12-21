@@ -35,20 +35,23 @@ Applied to a submitted form, and to a loaded record:
 
 | Rule | Message on the page |
 |---|---|
-| Address: empty, or only letters, digits, `.` and `-`, 1–63 chars, not starting or ending with `.` or `-` | "Broker address: use an IP address or a host name" |
+| Address: empty, or only letters, digits, `.` and `-`, not starting or ending with `.` or `-` | "Broker address: use an IP address or a host name" |
 | Address doesn't end in `.local` (research R8) | "Broker address: .local names don't work, use the IP address" |
 | Address and user: ≤ 63 chars; password: ≤ 127 chars | "<Field>: at most 63 characters" or "Password: at most 127 characters" |
 | Port: whole number 1–65535 | "Port: 1 to 65535" |
 | User and password: no control characters | "User/Password: no control characters" |
 | Password entered with an empty user | "Password needs a user" |
-| User changed and the password field empty (form only) | "You changed the user: enter the password for the new user" |
+| User changed, a password is stored, and the password field is empty (form only) | "You changed the user: enter the password for the new user" |
 
 **Merging a form with the stored settings** (FR-020b):
 
 - Empty password field and same user: the stored password is kept.
 - Empty password field and an empty user: no login; the stored password is dropped.
-- Empty password field and a different, non-empty user: refused (the last validation rule);
-  nothing is stored.
+- Empty password field and a different, non-empty user, with a password stored: refused (the
+  last validation rule); nothing is stored.
+- Empty password field and a non-empty user, with no password stored (for example the first
+  save): saved without a password. If the broker requires one, the link reports
+  `loginRefused`.
 - An empty address saves "HA link off" and keeps port, user and password, so switching the
   link on again only needs the address.
 
@@ -105,7 +108,7 @@ A separate **retry request** counter changes on an `Unchanged` submit (above).
 | Phase | Status `state` | Meaning |
 |---|---|---|
 | `Off` | `off` | No broker address. No attempts (FR-017). |
-| `Connecting` | `connecting` | Valid settings, no attempt has failed since the last start, settings change, Wi-Fi rejoin or loss of the link. Includes waiting for Wi-Fi. |
+| `Connecting` | `connecting` | Valid settings, no attempt has failed since the last start, settings change, retry request, install notice, Wi-Fi rejoin or loss of the link. Includes waiting for Wi-Fi. |
 | `Connected` | `connected` | Link up; config, availability and state were announced. |
 | `Failing` | `failing` | The last attempt failed, or the stored settings are invalid; waiting to retry. |
 

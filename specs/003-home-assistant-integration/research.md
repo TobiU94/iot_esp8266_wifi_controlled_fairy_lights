@@ -238,7 +238,7 @@ before an update check can block.
 - **During an install** (25–31 s, then a restart) the link would survive (R3), so without a
   notice HA would keep showing the lamp available with the lights off for up to about 45 s.
 
-**Decision (owner, 2026-12-21; FR-016a)**: a new contract `IInstallListener`, passed to
+**Decision (owner, 2026-12-21; FR-016a)**: a new contract `IInstallListener` (its own header, `lib/OtaUpdater/IInstallListener.h`), passed to
 `OtaUpdater` in its constructor. `OtaUpdater` calls `installStarting()` once, right before the
 download and install begin. `HaLink` implements it: it publishes `offline` (retained) and
 disconnects inside the call, so the message goes out before the install blocks the lamp; then

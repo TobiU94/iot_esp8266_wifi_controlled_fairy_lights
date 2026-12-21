@@ -170,7 +170,8 @@ PR 1: Groundwork ─> PR 2: Broker settings ─> PR 3: HaLink core ─> PR 4: In
 
 ### PR 4: Install notice (FR-016a)
 
-- `IInstallListener` in `lib/OtaUpdater/OtaDependencies.h` and its mock. `OtaUpdater` takes it
+- `IInstallListener` in its own header `lib/OtaUpdater/IInstallListener.h` (included by
+  `OtaDependencies.h`, so `HaLink` needs only this one) and its mock. `OtaUpdater` takes it
   as a constructor argument and calls `installStarting()` once, right before installing, on the
   automatic and the requested path. The existing `OtaUpdater` test fixture gains the mock;
   tests that install expect the call (research R11).

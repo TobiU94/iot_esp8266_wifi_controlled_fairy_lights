@@ -21,13 +21,14 @@ Unchanged. The link reads the commanded state through `ILightState` (research R9
 `RelayController` implements it with its existing methods (research R10). Only the link gets
 it; `OtaUpdater` and `WifiSupervisor` keep read-only `ILightState`.
 
-## IInstallListener (new, `lib/OtaUpdater/OtaDependencies.h`; FR-016a)
+## IInstallListener (new, `lib/OtaUpdater/IInstallListener.h`; FR-016a)
 
 | Operation | Semantics |
 |---|---|
 | `void installStarting()` | Called by `OtaUpdater` exactly once per install attempt, right before the firmware download and install begin, on the automatic and the requested path. Must return quickly (≤ the time to publish one message and close a connection). Not called when there's no update, the version lookup fails, or an update waits for the lights to go off. |
 
-`OtaUpdater` takes `IInstallListener&` as a new constructor argument, like its other
+Its own header, included by `OtaDependencies.h`, so `HaLink` doesn't depend on the other
+update contracts. `OtaUpdater` takes `IInstallListener&` as a new constructor argument, like its other
 dependencies (owner decision 2026-12-21). `HaLink` implements it; tests use
 `MockInstallListener`. Until the link is wired (PR 5), `main.cpp` passes a listener that does
 nothing.

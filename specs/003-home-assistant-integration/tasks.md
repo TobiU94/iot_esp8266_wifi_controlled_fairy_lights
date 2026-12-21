@@ -72,12 +72,14 @@ share one adapter.
 
 ## Phase 1: Setup
 
-- [ ] T001 On `feature/003-home-assistant-integration`, commit the spec documents in
+- [X] T001 On `feature/003-home-assistant-integration`, commit the spec documents in
   `specs/003-home-assistant-integration/` (spec clarifications and the owner decisions of
   2026-12-21 as one `docs:` commit; plan, research, data model, contracts, quickstart and tasks
   as another), and rebase onto the
   current `develop`. Run `pio test -e native` and `pio run -e nodemcuv2-release`; note the test
-  count, flash and RAM for the PR 1 description.
+  count, flash and RAM for the PR 1 description. Done 2026-12-21: commits `2db8661`,
+  `6bd17ff`, pushed; native tests 277 of 277 passed; release build of `develop` `831fe7c`
+  (no code change since): flash 503,473 of 1,044,464 bytes, RAM 36,328 of 81,920 bytes.
 - [ ] T002 Before T053 (the adapter PR): confirm with the owner that their HA has the Mosquitto
   add-on, the MQTT integration and a lamp user, and that the broker has a fixed IP address
   (owner decision 2026-12-21: set up before PR 5). Put the IP address (never the password)
@@ -164,8 +166,9 @@ stored safely and survive restarts. Nothing connects yet.
     the one held before, so re-reading the same invalid record leaves it unchanged
     (data-model.md "Revision").
   - `submit()` merge rules (data-model.md "Merging"): empty password with the same user keeps
-    it; with an empty user drops it; with a different user is `Invalid` with the "enter the
-    password for the new user" message and no `write()`; an empty address saves "off" and
+    it; with an empty user drops it; with a different user and a stored password is
+    `Invalid` with the "enter the password for the new user" message and no `write()`; with a
+    user and no stored password (first save) is saved without a password; an empty address saves "off" and
     keeps port, user and password.
   - Save limits (data-model.md "Save limits", `FakeClock`): the first submit after
     construction is written at once; the same settings again → `Unchanged`, no `write()`,
@@ -411,11 +414,14 @@ once, before the installer; `HaLink` publishes `offline` and disconnects inside 
 
 ### Types
 
-- [ ] T047 [US3] Add `IInstallListener` (`installStarting()`) to `lib/OtaUpdater/OtaDependencies.h`
-  (contracts/core-boundaries.md) and `MockInstallListener` to `test/mocks/MockOtaDependencies.h`.
+- [ ] T047 [US3] Create `lib/OtaUpdater/IInstallListener.h` with `IInstallListener`
+  (`installStarting()`, contracts/core-boundaries.md), include it from
+  `lib/OtaUpdater/OtaDependencies.h`, and add `MockInstallListener` to
+  `test/mocks/MockOtaDependencies.h`.
   Add `IInstallListener&` to the `OtaUpdater` constructor (`lib/OtaUpdater/OtaUpdater.h/.cpp`),
   stored but not called yet. Update the fixture in `test/test_ota_updater/test_ota_updater.cpp`
-  with a `NiceMock<MockInstallListener>` so every existing test passes unchanged, and in
+  with a `StrictMock<MockInstallListener>` (CLAUDE.md); nothing calls it yet, so every
+  existing test passes unchanged without expectations. In
   `src/main.cpp` pass a do-nothing listener (a small class in `main.cpp`). Commit as
   `refactor:`; all tests pass, release build succeeds.
 
@@ -434,7 +440,9 @@ once, before the installer; `HaLink` publishes `offline` and disconnects inside 
 ### Implementation
 
 - [ ] T050 [US3] Call the listener in `OtaUpdater::install()` (`lib/OtaUpdater/OtaUpdater.cpp`),
-  right before the installer, until T048 passes and every existing `OtaUpdater` test still does.
+  right before the installer, until T048 passes. Existing `OtaUpdater` tests that install now
+  get an `EXPECT_CALL(listener, installStarting())` (the `StrictMock` fails them otherwise);
+  every other existing test stays unchanged and passes.
 - [ ] T051 [US3] Implement `HaLink::installStarting()` and the held-back event in
   `lib/HaLink/HaLink.cpp`, until T049 passes and every earlier link test still does.
 - [ ] T052 [US3] PR 4 evidence: native tests (count against T001), release build with sizes,

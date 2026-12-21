@@ -209,6 +209,9 @@ must not show "on" for a lamp without power.
 3. **Given** the lamp powered but the broker stopped, **When** the broker comes back,
    **Then** the lamp reconnects on its own and HA shows it available with the correct state
    within 60 seconds, without a lamp restart.
+4. **Given** the lamp available in HA, **When** it starts installing a firmware update,
+   **Then** HA shows it unavailable at once, and after the restart available again with the
+   lights off (FR-016a, FR-012).
 
 ---
 
@@ -302,8 +305,8 @@ the link state; enter a wrong password and check that the status says so.
   a password**: settings treated as invalid or the broker as unreachable, reported in the
   status, web control unaffected.
 - **Stored broker settings unreadable or corrupt** (e.g. after a power cut while saving):
-  the lamp treats them as invalid, keeps the HA link off, reports "settings invalid" in its
-  status, and the owner re-enters them on the settings page. Wi-Fi and web control are
+  the lamp treats them as invalid, makes no connection attempts, reports "failing, settings
+  invalid" in its status, and the owner re-enters them on the settings page. Wi-Fi and web control are
   unaffected.
 - **Saving the settings fails** (the flash write doesn't complete): the page says so, the
   previous settings stay in use, and the HA link continues unchanged.
@@ -431,8 +434,10 @@ the link state; enter a wrong password and check that the status says so.
     a form submission (not by opening an address), so link previews and browser prefetch
     can't change settings.
   - **FR-020b**: The page MUST NOT reveal the stored password; an empty password field on
-    save MUST keep the stored password, unless the user was changed: then the save MUST be
-    refused with a message asking for the new user's password. An empty user means no login
+    save MUST keep the stored password, unless the user was changed while a password is
+    stored: then the save MUST be refused with a message asking for the new user's password.
+    With no stored password, a user with an empty password field is saved without a
+    password. An empty user means no login
     and drops the stored password.
   - **FR-020c**: Invalid input MUST be rejected with a message, keeping the previous
     settings unchanged (Principle II, invalid state). Invalid includes: a field over its
@@ -475,7 +480,8 @@ the link state; enter a wrong password and check that the status says so.
 | Normal | Connected | Commands and state flow | Available, correct state | Status: connected |
 | Not configured | No broker address | No attempts; web-only as today | No device | Status: off |
 | Degraded | Wi-Fi up, broker down or not reachable | Retries with backoff; web control and updates unaffected | Unavailable | Status: failing, unreachable, count, last-up age |
-| Degraded | Update check or install running (lamp blocked, FR-013a) | Commands wait until it ends, last wins | Available for blocks up to 15 s; may show unavailable for longer ones | — (the update status of spec 002 shows the check) |
+| Degraded | Update check running (lamp blocked, FR-013a) | Commands wait until it ends, last wins | Available for blocks up to 15 s; may show unavailable for longer ones | — (the update status of spec 002 shows the check) |
+| Unavailable | Firmware install running (FR-016a) | `offline` published and link closed right before; commands sent during the install are lost; reconnects after a failed install | Unavailable at once | — (serial log of the install) |
 | Unavailable | Lamp powered off or Wi-Fi down | Nothing to do (relay keeps state while powered) | Unavailable within 60 s | — |
 | Invalid | Login refused, settings invalid, unknown command | Login/settings: slow retry, reported. Command: ignored, state re-reported, logged | Unavailable / unchanged state | Status: failing with reason; log entry |
 

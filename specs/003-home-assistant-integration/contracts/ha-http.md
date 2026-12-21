@@ -68,7 +68,7 @@ Any other method on `/ha/settings` gets `405`.
 }
 ```
 
-- `broker` is `null` when the link is off. No user, no password (FR-022, spec "Network
+- `broker` is `null` when the link is off or the stored settings are invalid. No user, no password (FR-022, spec "Network
   exposure").
 - `500 text/plain` if the body doesn't fit its buffer (as for `/wifi/status`; the native test
   pins the longest reply so this can't happen with valid data).
