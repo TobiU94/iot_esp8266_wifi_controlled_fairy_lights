@@ -8,13 +8,37 @@
 #include "ota_config.h"
 #include "BuildInfo.h"
 
+namespace
+{
+    // The help text of GET /, filled once in begin() (FR-003 of
+    // specs/003-home-assistant-integration). The format lives in flash, so
+    // only the filled text takes RAM. %s is the lamp's suffix, as in the
+    // router name ESP-<suffix>.
+    const char HELP_FORMAT[] PROGMEM =
+        "Hello from ESP8266 WiFi Fairy Lights %s!\n"
+        "GET    /               - show this help\n"
+        "GET    /on             - turn lights on\n"
+        "GET    /off            - turn lights off\n"
+        "GET    /ota/version    - show installed firmware version\n"
+        "GET    /ota/status     - compare installed and available versions\n"
+        "GET    /ota/config     - show configuration of OtaUpdater for remote firmware upgrades\n"
+        "POST   /ota/check-now  - manually trigger a check for new firmware version\n"
+        "GET    /build/info     - show firmware version, git commit hash and build timestamp\n"
+        "GET    /wifi/status    - show Wi-Fi connection history since start";
+
+    // The format minus "%s" plus the suffix and its '\0' (sizeof counts it).
+    char helpText[sizeof(HELP_FORMAT) - 2 + LampIdentity::SUFFIX_DIGITS];
+}
+
 LightWebServer::LightWebServer(RelayController &relay, OtaUpdater &otaUpdater, const BuildInfo &buildInfo,
-                               const WifiSupervisor &wifiSupervisor)
+                               const WifiSupervisor &wifiSupervisor, const LampIdentity &identity)
     : _relay(relay), _otaUpdater(otaUpdater), _buildInfo(buildInfo), _wifiSupervisor(wifiSupervisor),
-      _server(80) {}
+      _identity(identity), _server(80) {}
 
 void LightWebServer::begin()
 {
+    snprintf_P(helpText, sizeof(helpText), HELP_FORMAT, _identity.suffix);
+
     _server.onNotFound([this]()
                        { handleNotFound(); });
     _server.on("/", [this]()
@@ -131,7 +155,7 @@ void LightWebServer::handleClient()
 
 void LightWebServer::handleRoot()
 {
-    _server.send(200, "text/plain", HEADER_MESSAGE);
+    _server.send(200, "text/plain", helpText);
 }
 
 void LightWebServer::handleNotFound()
