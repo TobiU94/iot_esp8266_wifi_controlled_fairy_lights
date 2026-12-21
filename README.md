@@ -141,3 +141,25 @@ Known limitations (current behavior):
 * **The setup network is open.** `FairyLight-Setup` has no password. Anyone in radio range who joins it while it is open can enter a different network for the lamp and so take control of its lights. It is open only for 5 minutes after a power-on in which the saved network can't be reached, or for as long as no network is saved.
 * **Submitting details pauses the setup pages** for up to about 22 s while the lamp tries them.
 * **The relay pin before the firmware starts.** Between power-on and the start of the firmware (roughly 100–300 ms) the level of the relay pin (D1) is set by the hardware, not the firmware. Whether the relay clicks in that moment depends on the relay module.
+
+---
+
+### Home Assistant Broker Settings
+
+The lamp will be controllable from Home Assistant over MQTT (spec 003, `specs/003-home-assistant-integration/`). This firmware has the first part: the page where the broker details are entered. **It doesn't connect to a broker yet**; the link itself comes in a later release, and the page says so.
+
+`GET /ha/settings` shows a form, `POST /ha/settings` saves it:
+
+* **Broker address**: the IP address of the broker (for example the Home Assistant machine running the Mosquitto add-on) or a host name the router resolves. Names ending in `.local` are refused, because the lamp can't resolve them; use the IP address and give the broker a fixed address in the router. An **empty address switches the HA link off**; port, user and password are kept, so switching it on again only needs the address.
+* **Port**: 1–65535, 1883 by default.
+* **User and password** for the broker; both may be empty (no login). The password is never shown: the field is always empty, and leaving it empty keeps the stored password. If you change the user, enter the new user's password too, or the save is refused.
+* Address and user take up to 63 characters, the password up to 127. A form that breaks a rule is refused with the reason, and nothing changes.
+
+The settings are stored in a flash sector of their own (with a checksum) and survive restarts and firmware updates. If that record is damaged, the lamp treats the settings as invalid; saving the form again replaces it.
+
+Known limitations:
+
+* **The page has no login**, like every endpoint of the lamp: anyone on the home network can read the address and user, and change the settings. It never shows the password.
+* **The broker connection will be unencrypted** (plain MQTT on the home network), so the broker password travels in the clear on the home network.
+* **Wear limits:** a save that changes nothing writes nothing, at most one save every 10 s is accepted, and at most 20 writes per power-on; after that the page asks for a restart. They stop a web page or script on the network from wearing out the flash sector by saving in a loop.
+* A save blocks the lamp for the flash write, tens of milliseconds.
