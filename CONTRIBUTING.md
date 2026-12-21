@@ -71,6 +71,10 @@ Its commands are installed for Claude Code as skills in `.claude/skills/`:
 3. `/speckit-plan`: technical design, including the Constitution Check.
 4. `/speckit-tasks` and `/speckit-analyze`: small, ordered tasks and a consistency check.
 5. `/speckit-implement`: implement task by task.
+6. `/feature-wrapup <NNN>`: once the feature is merged (for firmware, also
+   released and back-merged), the owner runs it to find stale tasks,
+   statuses, comments and docs, fix them in one docs PR, and remove the
+   feature's merged branches.
 
 Changes that don't alter behavior (docs, tooling, CI, refactors without
 behavior change) don't need a spec. They still follow the branch and PR rules.
@@ -79,12 +83,15 @@ behavior change) don't need a spec. They still follow the branch and PR rules.
 
 - Write a native test that fails for the intended reason, make it pass with
   the smallest change, then refactor.
-- Keep core logic (`lib/RelayController/`, `lib/OtaUpdater/`) free of Arduino
-  and ESP8266 headers. It depends only on the contracts `lib/Hal/IHal.h` and
-  `lib/OtaUpdater/OtaDependencies.h`, so it runs in native tests against the
-  mocks in `test/mocks/`. Board code belongs in the adapters
-  (`lib/Hal/Esp8266Hal.h`, `lib/Esp8266Ota/`, `lib/LightWebServer/`) and
-  `src/main.cpp`, which native tests never include.
+- Keep core logic (`lib/RelayController/`, `lib/OtaUpdater/`,
+  `lib/OtaStatusJson/`, `lib/WifiSupervisor/`, `lib/WifiStatusJson/`) free of
+  Arduino and ESP8266 headers. It depends only on the contracts
+  (`lib/Hal/IHal.h`, `lib/Hal/ILightState.h`, `lib/Hal/IClock.h`,
+  `lib/OtaUpdater/OtaDependencies.h`, `lib/WifiSupervisor/WifiDependencies.h`),
+  so it runs in native tests against the doubles in `test/mocks/`. Board code
+  belongs in the adapters (`lib/Hal/Esp8266Hal.h`, `lib/Esp8266Ota/`,
+  `lib/Esp8266Wifi/`, `lib/LightWebServer/`) and `src/main.cpp`, which native
+  tests never include.
 - Use [Conventional Commits](https://www.conventionalcommits.org/), e.g.
   `feat: add MQTT telemetry`, `test: cover relay toggle`,
   `docs: document lamp wiring`.
@@ -115,7 +122,8 @@ The host-side tests use GoogleTest and GoogleMock (pinned in `[env:native]`
 of `platformio.ini`) and are compiled as C++17, like the firmware. Each folder
 `test/test_<module>/` is one suite; tests register themselves, and the only
 `main()` is `test/gtest_main.cpp`. Test doubles live in `test/mocks/`: mocks
-of the contracts (used as `StrictMock`) and a `FakeClock`. They must honor the
+of the contracts (used as `StrictMock`) and the fakes in `HalFakes.h`
+(`FakeClock`, `FakeLightState`). They must honor the
 contracts they replace. To run only part of the suite, or in random order:
 
 ```bash
