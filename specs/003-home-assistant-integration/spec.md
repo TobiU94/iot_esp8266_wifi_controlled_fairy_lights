@@ -247,7 +247,9 @@ the link state; enter a wrong password and check that the status says so.
   the lamp treats them as invalid, keeps the HA link off, reports "settings invalid" in its
   status, and the owner re-enters them on the settings page. Wi-Fi and web control are
   unaffected.
-- **Wi-Fi drops**: the relay keeps its state; the link reconnects after Wi-Fi returns.
+- **Wi-Fi drops**: the relay keeps its state (spec 004 FR-011); the link reconnects after
+  Wi-Fi returns. The broker link starts only after the lamp's first join of a boot, like
+  the web server and update checks (spec 004).
 - **Firmware update in progress**: the lamp is unavailable in HA during the install and
   restart, then re-appears (lights off, FR-012). No reconnect attempt delays or interrupts
   an install.
@@ -287,17 +289,18 @@ the link state; enter a wrong password and check that the status says so.
 - **FR-008**: Commands other than "on" and "off" MUST be ignored without changing the relay,
   MUST be logged, and MUST cause the lamp to report its current state again.
 - **FR-009**: The lamp MUST NOT act on commands that were sent while it was disconnected.
-- **FR-010**: Existing web addresses (`/on`, `/off`, `/ota/*`, `/build/info`, `/`) MUST keep
-  their current behavior. The only change: the help page (`/`) additionally shows the lamp's
-  suffix (FR-003) and lists the new settings page and HA link status address.
+- **FR-010**: Existing web addresses (`/on`, `/off`, `/ota/*`, `/wifi/status`, `/build/info`,
+  `/`) MUST keep their current behavior. The only change: the help page (`/`) additionally
+  shows the lamp's suffix (FR-003) and lists the new settings page and HA link status address.
 
 **Availability**
 
 - **FR-011**: HA MUST show the lamp as unavailable within 60 seconds after the lamp loses
   power or network, and available again within 60 seconds after its link is back.
 - **FR-012**: After power-up, reset or a restart after a firmware update, the relay MUST start
-  off (today's behavior; this spec records it for the HA link and doesn't change it). When the
-  broker link or Wi-Fi is lost, the relay MUST keep its current state.
+  off, and when Wi-Fi is lost it MUST keep its current state (spec 004 FR-010 and FR-011; this
+  spec doesn't change them). When the broker link is lost, the relay MUST also keep its
+  current state.
 
 **Robustness (Principles II, III, VIII)**
 
