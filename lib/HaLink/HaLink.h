@@ -128,6 +128,8 @@ private:
     LinkEvent attempt(const NetworkInfo &network);
     void announce(const NetworkInfo &network);
     bool publishState();
+    LinkEvent lose(ConnectingCause cause);
+    std::uint32_t waitAfterFailure(LinkReason reason) const;
 
     enum class MessageKind
     {

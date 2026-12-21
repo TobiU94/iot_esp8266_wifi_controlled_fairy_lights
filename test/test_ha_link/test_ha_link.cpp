@@ -444,3 +444,201 @@ TEST_F(HaLinkTest, RelayIsSwitchedOnlyByCommands)
     EXPECT_CALL(lightControl, turnOff());
     EXPECT_EQ(tickWithMessage(COMMAND_TOPIC, "OFF").type, LinkEventType::Command);
 }
+
+// --- User Story 3: losses (data-model.md "Transitions", research R12) ---
+
+TEST_F(HaLinkTest, LostConnectionIsNoticedAndRetriedAtOnce)
+{
+    startConnected();
+    EXPECT_CALL(client, isConnected()).WillOnce(Return(false));
+
+    const LinkEvent event = link.tick(joined()); // no "offline": the broker's will says it
+
+    EXPECT_EQ(event.type, LinkEventType::Connecting);
+    EXPECT_EQ(event.cause, ConnectingCause::Lost);
+    EXPECT_EQ(link.status().state, LinkPhase::Connecting);
+    expectConnectSequence();
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::Connected);
+}
+
+TEST_F(HaLinkTest, WifiLossWhileConnectedMakesNoAttemptsUntilJoined)
+{
+    startConnected();
+
+    const LinkEvent event = link.tick(notJoined());
+
+    EXPECT_EQ(event.type, LinkEventType::Connecting);
+    EXPECT_EQ(event.cause, ConnectingCause::WifiLost);
+    for (int i = 0; i < 60; ++i)
+    {
+        advance(1000);
+        EXPECT_EQ(link.tick(notJoined()).type, LinkEventType::None);
+    }
+}
+
+TEST_F(HaLinkTest, RejoinAttemptsAtOnceAndAnnouncesTheNewAddress)
+{
+    startConnected();
+    ASSERT_EQ(link.tick(notJoined()).type, LinkEventType::Connecting);
+    advance(1000);
+    expectConnectSequence(false, "192.168.178.99");
+
+    EXPECT_EQ(link.tick(joined("192.168.178.99")).type, LinkEventType::Connected);
+}
+
+TEST_F(HaLinkTest, RejoinAttemptsAtOnceAlsoWhileFailing)
+{
+    loadSettings(dummySettings());
+    link.begin();
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Failing); // next attempt in 5 s
+    advance(1000);
+    link.tick(notJoined());
+    advance(1000);
+    expectConnectSequence();
+
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::Connected); // 2 s, not 5 s
+}
+
+// --- User Story 3: backoff (FR-015, FR-021a) ---
+
+TEST_F(HaLinkTest, UnreachableBrokerIsRetriedAfter5_10_20_30_30Seconds)
+{
+    loadSettings(dummySettings());
+    link.begin();
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+    const LinkEvent first = link.tick(joined());
+    EXPECT_EQ(first.type, LinkEventType::Failing);
+    EXPECT_EQ(first.reason, LinkReason::Unreachable);
+    EXPECT_EQ(link.status().failuresInARow, 1u);
+
+    std::uint32_t failures = 1;
+    for (std::uint32_t wait : {5000u, 10000u, 20000u, 30000u, 30000u})
+    {
+        SCOPED_TRACE(wait);
+        advance(wait - 1);
+        EXPECT_EQ(link.tick(joined()).type, LinkEventType::None); // not due yet
+        advance(1);
+        EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+        EXPECT_EQ(link.tick(joined()).type, LinkEventType::None); // same reason: no new event
+        EXPECT_EQ(link.status().failuresInARow, ++failures);
+        EXPECT_EQ(link.status().state, LinkPhase::Failing);
+        EXPECT_EQ(link.status().reason, LinkReason::Unreachable);
+    }
+}
+
+TEST_F(HaLinkTest, ConnectResetsTheFailures)
+{
+    loadSettings(dummySettings());
+    link.begin();
+    EXPECT_CALL(client, connect(_, _)).Times(2).WillRepeatedly(Return(ConnectResult::Unreachable));
+    link.tick(joined());
+    advance(5000);
+    link.tick(joined());
+    ASSERT_EQ(link.status().failuresInARow, 2u);
+    advance(10000);
+    expectConnectSequence();
+
+    ASSERT_EQ(link.tick(joined()).type, LinkEventType::Connected);
+    EXPECT_EQ(link.status().failuresInARow, 0u);
+    EXPECT_EQ(link.status().reason, LinkReason::None);
+
+    // A later failure starts the backoff from 5 s again.
+    EXPECT_CALL(client, isConnected()).WillOnce(Return(false));
+    link.tick(joined());
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::Failing);
+    advance(4999);
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::None);
+    advance(1);
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+    link.tick(joined());
+}
+
+TEST_F(HaLinkTest, BackoffSurvivesTheClockWrappingAround)
+{
+    clock.currentMs = 0xFFFFFFFFu - 2000; // 2 s before the wrap
+    loadSettings(dummySettings());
+    link.begin();
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+    link.tick(joined());
+
+    advance(4999); // wraps
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::None);
+    advance(1);
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+    link.tick(joined());
+    EXPECT_EQ(link.status().failuresInARow, 2u);
+}
+
+// --- User Story 3: status times (FR-021) ---
+
+TEST_F(HaLinkTest, StatusTimesAreNullBeforeTheFirstConnect)
+{
+    loadSettings(dummySettings());
+    link.begin();
+    advance(10000);
+
+    const LinkStatus status = link.status();
+
+    EXPECT_FALSE(status.hasConnectedFor);
+    EXPECT_FALSE(status.hasLastUp);
+}
+
+TEST_F(HaLinkTest, StatusCountsTheTimeConnected)
+{
+    startConnected();
+    advance(42999);
+
+    const LinkStatus status = link.status();
+
+    EXPECT_TRUE(status.hasConnectedFor);
+    EXPECT_EQ(status.connectedForSeconds, 42u);
+    EXPECT_FALSE(status.hasLastUp);
+}
+
+TEST_F(HaLinkTest, StatusCountsTheTimeSinceTheLinkWasLastUp)
+{
+    startConnected();
+    advance(5000);
+    EXPECT_CALL(client, isConnected()).WillOnce(Return(false));
+    link.tick(joined()); // lost at 5 s
+    EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+    link.tick(joined());
+    advance(90000);
+
+    const LinkStatus status = link.status();
+
+    EXPECT_FALSE(status.hasConnectedFor);
+    EXPECT_TRUE(status.hasLastUp);
+    EXPECT_EQ(status.lastUpSecondsAgo, 90u);
+}
+
+TEST_F(HaLinkTest, StatusTimesUseThe64BitUptime)
+{
+    startConnected();
+    for (int i = 0; i < 3; ++i) // 3 x 40 days: more than 49.7 days of a 32-bit millis()
+    {
+        for (int day = 0; day < 40; ++day)
+        {
+            advance(86400000u);
+            quietTick();
+        }
+    }
+
+    EXPECT_EQ(link.status().connectedForSeconds, 120u * 86400u);
+}
+
+TEST_F(HaLinkTest, StatusShowsTheBrokerButNeverTheLogin)
+{
+    startConnected();
+
+    const LinkStatus status = link.status();
+
+    EXPECT_TRUE(status.hasBroker);
+    EXPECT_STREQ(status.brokerAddress, "192.168.178.20");
+    EXPECT_EQ(status.brokerPort, 1883);
+    const std::string bytes(reinterpret_cast<const char *>(&status), sizeof(status));
+    EXPECT_EQ(bytes.find(DUMMY_PASSWORD), std::string::npos);
+    EXPECT_EQ(bytes.find("lamps"), std::string::npos);
+}

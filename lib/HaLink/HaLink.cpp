@@ -52,6 +52,15 @@ LinkEvent HaLink::tick(const NetworkInfo &network)
 {
     refreshUptime();
 
+    // Back on the Wi-Fi: attempt at once, without waiting for the backoff
+    // (research R12).
+    const bool rejoined = network.joined && !_wasJoined;
+    _wasJoined = network.joined;
+    if (rejoined && (_phase == LinkPhase::Connecting || _phase == LinkPhase::Failing))
+    {
+        _nextAttemptAt = _uptimeMs;
+    }
+
     switch (_phase)
     {
     case LinkPhase::Off:
@@ -71,13 +80,14 @@ LinkEvent HaLink::tick(const NetworkInfo &network)
 
 LinkEvent HaLink::tickConnected(const NetworkInfo &network)
 {
+    // No "offline" on a loss: the broker publishes the will when it notices.
+    if (!network.joined)
+    {
+        return lose(ConnectingCause::WifiLost);
+    }
     if (!_client.isConnected())
     {
-        _phase = LinkPhase::Connecting;
-        _nextAttemptAt = _uptimeMs; // due now
-        LinkEvent event = eventOf(LinkEventType::Connecting);
-        event.cause = ConnectingCause::Lost;
-        return event;
+        return lose(ConnectingCause::Lost);
     }
 
     // At most one message per tick; onMessage() only records it.
@@ -142,7 +152,22 @@ LinkEvent HaLink::attempt(const NetworkInfo &network)
     const ConnectResult result = _client.connect(_settings.settings(), options);
     if (result != ConnectResult::Connected)
     {
-        return LinkEvent{};
+        const LinkReason reason =
+            result == ConnectResult::LoginRefused ? LinkReason::LoginRefused : LinkReason::Unreachable;
+        ++_failures;
+        // Only a new reason is logged; repeated failures show in the status
+        // count (FR-021a).
+        const bool changed = _phase != LinkPhase::Failing || _reason != reason;
+        _phase = LinkPhase::Failing;
+        _reason = reason;
+        _nextAttemptAt = _uptimeMs + waitAfterFailure(reason);
+        if (!changed)
+        {
+            return LinkEvent{};
+        }
+        LinkEvent event = eventOf(LinkEventType::Failing);
+        event.reason = reason;
+        return event;
     }
     _phase = LinkPhase::Connected;
     _reason = LinkReason::None;
@@ -158,6 +183,32 @@ LinkEvent HaLink::attempt(const NetworkInfo &network)
     _client.subscribe(HaMessages::HA_STATUS_TOPIC);
     announce(network);
     return eventOf(LinkEventType::Connected);
+}
+
+LinkEvent HaLink::lose(ConnectingCause cause)
+{
+    _phase = LinkPhase::Connecting;
+    _lastDownAt = _uptimeMs;
+    _nextAttemptAt = _uptimeMs; // due now; waits for the Wi-Fi if needed
+    LinkEvent event = eventOf(LinkEventType::Connecting);
+    event.cause = cause;
+    return event;
+}
+
+// FR-015: an unreachable broker after 5 s, doubling up to 30 s; a refused
+// login or invalid settings after 300 s, since waiting won't fix them.
+std::uint32_t HaLink::waitAfterFailure(LinkReason reason) const
+{
+    if (reason != LinkReason::Unreachable)
+    {
+        return _times.slowRetryMs;
+    }
+    std::uint32_t wait = _times.retryFirstMs;
+    for (std::uint32_t i = 1; i < _failures && wait < _times.retryMaxMs; ++i)
+    {
+        wait *= 2;
+    }
+    return wait < _times.retryMaxMs ? wait : _times.retryMaxMs;
 }
 
 void HaLink::announce(const NetworkInfo &network)
@@ -189,6 +240,26 @@ LinkStatus HaLink::status() const
 {
     LinkStatus status;
     status.state = _phase;
+    status.reason = _phase == LinkPhase::Failing ? _reason : LinkReason::None;
+    status.failuresInARow = _failures;
+    const std::uint64_t now = uptimeNow();
+    if (_phase == LinkPhase::Connected)
+    {
+        status.hasConnectedFor = true;
+        status.connectedForSeconds = (now - _connectedAt) / 1000;
+    }
+    else if (_everUp)
+    {
+        status.hasLastUp = true;
+        status.lastUpSecondsAgo = (now - _lastDownAt) / 1000;
+    }
+    // The broker, never the login; none when off or the settings are invalid.
+    if (_phase != LinkPhase::Off && _settings.state() == SettingsState::Valid)
+    {
+        status.hasBroker = true;
+        std::strcpy(status.brokerAddress, _settings.settings().address);
+        status.brokerPort = _settings.settings().port;
+    }
     return status;
 }
 
