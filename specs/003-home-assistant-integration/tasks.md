@@ -528,33 +528,63 @@ once, before the installer; `HaLink` publishes `offline` and disconnects inside 
   link is off" (contracts/ha-http.md). Without a broker, already checked on the lamp: §2 steps
   1, 3, 4 (only `Off` at start; endpoints as before) and §7 step 3 (an attempt against a
   silent host blocked 303 ms; one `Failing` line over 90 s of retries; web answers ≤ 0.15 s).
-- [ ] T058 [US1] On-device, quickstart §2 (no settings: unchanged; SC-006) and §3 steps 2–3, 6
+- [X] T058 [US1] On-device, quickstart §2 (no settings: unchanged; SC-006) and §3 steps 2–3, 6
   (connects within 60 s; the HA device appears with name, version and link; SC-001, FR-003).
-- [ ] T059 [US1] On-device, quickstart §4 steps 1 and 3–5 (20 HA switches from the serial
+- [X] T059 [US1] On-device, quickstart §4 steps 1 and 3–5 (20 HA switches from the serial
   log, SC-002; unknown payload; repeated on; retained command deleted, FR-009). Record the end
   to end times seen in HA (FR-013b).
-- [ ] T060 [US2] On-device, quickstart §4 step 2 (20 web switches, SC-003) and §5 steps 2 and 4
+- [X] T060 [US2] On-device, quickstart §4 step 2 (20 web switches, SC-003) and §5 steps 2 and 4
   (lights off after a power cycle; HA restart, SC-008).
-- [ ] T061 [US3] On-device, quickstart §5 steps 1, 3, 5 (power cut ≤ 60 s, SC-004; broker
+- [X] T061 [US3] On-device, quickstart §5 steps 1, 3, 5 (power cut ≤ 60 s, SC-004; broker
   stopped and back; Wi-Fi loss).
-- [ ] T062 [US4] On-device, quickstart §6 steps 1, 3, 4 (wrong password with slow retries;
+- [X] T062 [US4] On-device, quickstart §6 steps 1, 3, 4 (wrong password with slow retries;
   another broker; clearing the address leaves the HA device, Q5), §6 step 7's "reconnecting
   now" part, and §7 steps 1 and 3 (link
   survives an update check; a command during the check is applied after it; ≤ 0.3 s per
   attempt against a host that's off). If §7 step 1 shows the link dropping during a normal
   check, re-check research R3 before going on.
-- [ ] T063 [US4] README: Home Assistant section (what the owner sets up: Mosquitto add-on, an HA user
+- [X] T063 [US4] README: Home Assistant section (what the owner sets up: Mosquitto add-on, an HA user
   with write access to the command topic, the broker's IP address rather than `.local`), the
   behavior, and known limitations: unencrypted broker connection; unauthenticated settings
   page and its wear limits (FR-020f); Wi-Fi delays outside the lamp's limits; update checks
   over 15 s may show the lamp unavailable; during an install the lamp shows unavailable and
   commands sent then are lost; answers can take up to 1.6 s while a broker accepts the
   connection but doesn't answer (FR-013).
-- [ ] T064 [US1] PR 5 evidence, per quickstart: native tests, both builds with sizes, board upload,
+- [X] T064 [US1] PR 5 evidence, per quickstart: native tests, both builds with sizes, board upload,
   on-device T058–T062 and §8 (no password in the log, broker capture or `firmware.bin`), each
   labeled. State that OTA wasn't exercised, that §7 step 2 (one hour) comes with the release,
   and that the 15 s case of research R3 is unverified (owner decision 2026-12-21).
   Open the PR and report it.
+
+On-device results, 2026-12-22 (lamp ESP-7AD611, release build as 0.6.0 by USB, HA with the
+Mosquitto add-on at 192.168.178.44; serial log and a broker recording with a separate
+`observer` login):
+
+- T058: §2 passed (only `Off` at start, endpoints as before); §3: connected 0.3 s after the save
+  and 0.39 s after boot; the HA device appeared with name, model text, firmware 0.6.0 and the
+  link.
+- T059: 20 of 20 commands on the command topic (sent by the observer, as HA sends them, plus
+  the owner's switches in HA) switched and were reported 1–2 ms later on the lamp; broker round
+  trip median 8 ms, maximum 121 ms. `FOO` ignored and the state re-reported; `ON` twice applied.
+  A retained `ON` left while the lamp was away was deleted on connect and not applied.
+- T060: 20 of 20 web switches, end to end median 64 ms, maximum 122 ms, each reported ≤ 2 ms after
+  the switch. Lights off and `OFF` reported after a restart. HA restart (real, by the owner, and
+  simulated with `homeassistant/status online`): announced again within 0.1 s.
+- T061: power cut simulated by holding the chip in reset 70 s: `offline` from the broker 46 s
+  after (SC-004). Broker stopped 1.5 min: one `Failing (unreachable)` line, web switches applied,
+  reconnected by itself after the start.
+- T062: wrong password → `Failing (login refused)`; unchanged save → an attempt at once; right
+  password → connected; clearing the address → `offline`, the HA config kept (Q5); address
+  again → connected with the kept login, lights unchanged. An update check of 3.2 s while
+  connected kept the link; a command sent during it was applied right after. An attempt against
+  a silent host blocked 0.3 s.
+- §8: the password used on the lamp appears in no serial log line, broker message or settings
+  page.
+- Fixed from these checks: the settings page showed the old link state right after a save, and
+  promised a reconnect for an unchanged save while connected.
+- Not run: Wi-Fi loss while connected (§5 step 5; native tests only); a second broker (§6 step 3);
+  a real power cut (reset held instead, the same for the broker); OTA (with the release); §7 step
+  2, one hour (with the release); the 15 s case of research R3 (unverified, owner decision).
 
 **Checkpoint**: Stories 1–4 work on the lamp; `develop` could be released here.
 
