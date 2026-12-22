@@ -331,6 +331,7 @@ TEST_P(UpdateDecisionTest, InstallsOnlyForNewerRelease)
 
     if (c.installs)
     {
+        EXPECT_CALL(installListener, installStarting()); // spec 003 FR-016a
         EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
             .WillOnce(InstallReturns(FirmwareUpdateResult::Succeeded));
     }
@@ -391,6 +392,7 @@ TEST_P(RunningVersionTest, NonReleaseFirmwareIsReplacedOnlyByValidRelease)
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion(c.available));
     if (c.installs)
     {
+        EXPECT_CALL(installListener, installStarting()); // spec 003 FR-016a
         EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
             .WillOnce(InstallReturns(FirmwareUpdateResult::Succeeded));
     }
@@ -511,6 +513,7 @@ TEST_P(IntervalAfterCheckTest, NextCheckAfterTheInterval)
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion(c.available));
     if (c.installs)
     {
+        EXPECT_CALL(installListener, installStarting()); // spec 003 FR-016a
         EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
             .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "File Not Found (404)"));
     }
@@ -619,6 +622,7 @@ TEST_F(OtaUpdaterTest, PeriodicCheckPreservesRolloverSafeElapsedTime)
 TEST_P(InstallerResultTest, IsNotConfusedWithVersionDecision)
 {
     EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.4"));
+    EXPECT_CALL(installListener, installStarting()); // spec 003 FR-016a
     EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL))).WillOnce(InstallReturns(GetParam()));
 
     updater.checkForUpdateNow();
@@ -674,6 +678,7 @@ TEST_P(InstallOutcomeTest, IsReportedInStatus)
     EXPECT_CALL(versionSource, fetchAvailableVersion())
         .WillOnce(ReturnsVersion("1.2.4"))  // the manual check: an update
         .WillOnce(ReturnsVersion("1.2.4")); // the status query
+    EXPECT_CALL(installListener, installStarting()); // spec 003 FR-016a
     EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
         .WillOnce(InstallReturns(c.installerResult, c.installerError));
 
@@ -705,6 +710,7 @@ TEST_F(OtaUpdaterTest, PeriodicCheckRecordsInstallOutcome)
     EXPECT_CALL(versionSource, fetchAvailableVersion())
         .WillOnce(ReturnsVersion("1.2.4"))
         .WillOnce(ReturnsVersion("1.2.4"));
+    EXPECT_CALL(installListener, installStarting()); // spec 003 FR-016a
     EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
         .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "Not Enough space"));
 
@@ -729,6 +735,7 @@ TEST_F(OtaUpdaterTest, OnlyTheNextInstallAttemptReplacesTheOutcome)
         .WillOnce(ReturnsVersion("1.2.3")) // status query
         .WillOnce(ReturnsVersion("1.2.4")) // next install attempt: no update
         .WillOnce(ReturnsVersion("1.2.4")); // status query
+    EXPECT_CALL(installListener, installStarting()).Times(2); // spec 003 FR-016a
     EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
         .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "File Not Found (404)"))
         .WillOnce(InstallReturns(FirmwareUpdateResult::NoUpdate));
@@ -754,6 +761,7 @@ TEST_F(OtaUpdaterTest, OutcomeIsReportedWhenStatusQueryFails)
     EXPECT_CALL(versionSource, fetchAvailableVersion())
         .WillOnce(ReturnsVersion("1.2.4"))
         .WillOnce(FetchFails());
+    EXPECT_CALL(installListener, installStarting()); // spec 003 FR-016a
     EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
         .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "HTTP error: connection failed"));
 
@@ -775,6 +783,7 @@ TEST_P(ErrorTextTest, IsLimitedAndSanitized)
     EXPECT_CALL(versionSource, fetchAvailableVersion())
         .WillOnce(ReturnsVersion("1.2.4"))
         .WillOnce(ReturnsVersion("1.2.4"));
+    EXPECT_CALL(installListener, installStarting()); // spec 003 FR-016a
     EXPECT_CALL(firmwareInstaller, install(_))
         .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, c.installerError));
 
@@ -867,6 +876,7 @@ namespace
         // A check that finds an update; the install returns `result`.
         void checkFindingUpdate(FirmwareUpdateResult result, bool automatic = false)
         {
+            EXPECT_CALL(installListener, installStarting()); // spec 003 FR-016a
             EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
                 .WillOnce(InstallReturns(result, result == FirmwareUpdateResult::Failed ? "File Not Found (404)" : ""));
             check(ReturnsVersion("1.2.4"), automatic);
@@ -1369,6 +1379,7 @@ namespace
         // The next install; it fails like the missing-firmware URL does.
         void expectInstall()
         {
+            EXPECT_CALL(installListener, installStarting()); // spec 003 FR-016a
             EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
                 .WillOnce(InstallReturns(FirmwareUpdateResult::Failed, "File Not Found (404)"));
         }
@@ -1634,3 +1645,87 @@ TEST_F(EventTimeTest, NoTimeWithoutAnEvent)
     EXPECT_FALSE(status.lastInstall.age.atKnown);
 }
 
+
+// --- Spec 003 FR-016a, research R11: the install listener ---
+
+namespace
+{
+    // The listener hears of each install attempt once, before the installer,
+    // so the Home Assistant link can say "offline" first. StrictMock: a call
+    // a test doesn't expect fails it.
+    class InstallListenerTest : public OtaUpdaterTest
+    {
+    };
+}
+
+TEST_F(InstallListenerTest, AutomaticInstallTellsTheListenerFirst)
+{
+    {
+        ::testing::InSequence sequence;
+        EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.4"));
+        EXPECT_CALL(installListener, installStarting());
+        EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+            .WillOnce(InstallReturns(FirmwareUpdateResult::Succeeded));
+    }
+
+    updater.tick(); // the first tick checks at once; the lights are off
+}
+
+TEST_F(InstallListenerTest, ManualInstallTellsTheListenerFirst)
+{
+    {
+        ::testing::InSequence sequence;
+        EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.4"));
+        EXPECT_CALL(installListener, installStarting());
+        EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+            .WillOnce(InstallReturns(FirmwareUpdateResult::Succeeded));
+    }
+
+    updater.checkForUpdateNow();
+}
+
+TEST_F(InstallListenerTest, NotToldWithoutAnUpdate)
+{
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.3"));
+
+    updater.checkForUpdateNow();
+}
+
+TEST_F(InstallListenerTest, NotToldWhenTheLookupFailsOrIsInvalid)
+{
+    EXPECT_CALL(versionSource, fetchAvailableVersion())
+        .WillOnce(FetchFails("connection failed"))
+        .WillOnce(ReturnsVersion("not-a-version"));
+
+    updater.checkForUpdateNow();
+    updater.checkForUpdateNow();
+}
+
+TEST_F(InstallListenerTest, NotToldWhileAnUpdateWaitsForTheLightsToGoOff)
+{
+    lights.on = true;
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).WillOnce(ReturnsVersion("1.2.4"));
+    updater.tick(); // the update waits
+    Mock::VerifyAndClearExpectations(&installListener);
+
+    lights.on = false;
+    {
+        ::testing::InSequence sequence;
+        EXPECT_CALL(installListener, installStarting());
+        EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+            .WillOnce(InstallReturns(FirmwareUpdateResult::Succeeded));
+    }
+    updater.tick();
+}
+
+TEST_F(InstallListenerTest, ToldAgainForALaterAttemptAfterAFailedOne)
+{
+    EXPECT_CALL(versionSource, fetchAvailableVersion()).Times(2).WillRepeatedly(ReturnsVersion("1.2.4"));
+    EXPECT_CALL(installListener, installStarting()).Times(2);
+    EXPECT_CALL(firmwareInstaller, install(StrEq(FIRMWARE_URL)))
+        .Times(2)
+        .WillRepeatedly(InstallReturns(FirmwareUpdateResult::Failed, "File Not Found (404)"));
+
+    updater.checkForUpdateNow();
+    updater.checkForUpdateNow();
+}

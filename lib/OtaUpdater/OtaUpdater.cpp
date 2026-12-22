@@ -195,6 +195,9 @@ void OtaUpdater::install()
 {
     // Keep the outcome for getUpdateStatus() (a successful install normally reboots first).
     _waitingUpdate = WaitingUpdate{};
+    // Right before the install, which blocks the lamp and restarts it on
+    // success: the Home Assistant link says "offline" now (spec 003 FR-016a).
+    _installListener.installStarting();
     const FirmwareInstallOutcome outcome = _firmwareInstaller.install(_firmwareUrl);
     refreshUptime();
     _lastInstall.result = toLastInstallResult(outcome.result);
