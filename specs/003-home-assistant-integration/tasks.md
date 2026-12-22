@@ -489,9 +489,9 @@ once, before the installer; `HaLink` publishes `offline` and disconnects inside 
 
 ## Phase 10: Adapter and wiring: US1–US4 on the lamp, PR 5
 
-- [ ] T053 [US1] Add `knolleary/PubSubClient@2.8` (exact pin, with a comment on research R1–R3)
+- [X] T053 [US1] Add `knolleary/PubSubClient@2.8` (exact pin, with a comment on research R1–R3)
   to `lib_deps` in `platformio.ini`.
-- [ ] T054 [US1] Create `lib/Esp8266Ha/Esp8266BrokerClient.h/.cpp` implementing `IBrokerClient`
+- [X] T054 [US1] Create `lib/Esp8266Ha/Esp8266BrokerClient.h/.cpp` implementing `IBrokerClient`
   (contracts/core-boundaries.md):
   - a member `WiFiClient` with `setTimeout(LinkTimes.CONNECT_TIMEOUT_MS)`, and a
     `PubSubClient` with `setSocketTimeout(LinkTimes.REPLY_TIMEOUT_S)`,
@@ -505,7 +505,7 @@ once, before the installer; `HaLink` publishes `offline` and disconnects inside 
   - `poll()` calls `loop()` once and forwards a PUBLISH to the handler;
   - header comment: the blocking bounds of research R2 and the verification route
     (quickstart §3, §5, §6 step 1, §7), unverified until then. Never logs the password.
-- [ ] T055 [US1] In `src/main.cpp` (research R11, R12):
+- [X] T055 [US1] In `src/main.cpp` (research R11, R12):
   - construct `Esp8266BrokerClient` and `HaLink` (with `relay` as `ILightControl` and
     `ILightState`, `buildInfo.firmwareVersion`, the identity, `HaConfig` times) **before**
     `otaUpdater`, and pass `haLink` to `otaUpdater` as its `IInstallListener` instead of the
@@ -515,13 +515,19 @@ once, before the installer; `HaLink` publishes `offline` and disconnects inside 
     before `otaUpdater.tick()`, where `address` is `WiFi.localIP()` written into a 16-byte
     `char` buffer (`IPAddress::toString()` copied, or the four octets with `snprintf`);
   - log each `LinkEvent` as `[ha <ms>] …` (FR-021a, FR-013b); never a payload or the password.
-- [ ] T056 [US2] In `lib/LightWebServer/LightWebServer.cpp`, log web switches as
+- [X] T056 [US2] In `lib/LightWebServer/LightWebServer.cpp`, log web switches as
   `[light <ms>] /on -> on` and `[light <ms>] /off -> off` (FR-013b). Replace the settings page's
   "not available" line with the link state from `HaLink::status()` (take `const HaLink&`), and
   restore the contract's save messages ("Saved. The lamp connects within a minute.", "No
   changes; reconnecting now"; PR 2 used texts without a promise of a connection).
-- [ ] T057 [US1] Firmware builds: `pio run -e nodemcuv2-release` and a debug build with
+- [X] T057 [US1] Firmware builds: `pio run -e nodemcuv2-release` and a debug build with
   `OTA_CHECK_INTERVAL_MS=300000`. Fix warnings. Record sizes against research R13 (FR-018).
+  Done 2026-12-22: release flash 519,225 B, RAM 40,636 B; debug flash 551,829 B, RAM 40,848 B;
+  no warnings outside PubSubClient's own source (one sign-compare in `publish_P`). Heap on the
+  lamp in research R13. The unchanged-save message with no address is "No changes; the HA
+  link is off" (contracts/ha-http.md). Without a broker, already checked on the lamp: §2 steps
+  1, 3, 4 (only `Off` at start; endpoints as before) and §7 step 3 (an attempt against a
+  silent host blocked 303 ms; one `Failing` line over 90 s of retries; web answers ≤ 0.15 s).
 - [ ] T058 [US1] On-device, quickstart §2 (no settings: unchanged; SC-006) and §3 steps 2–3, 6
   (connects within 60 s; the HA device appears with name, version and link; SC-001, FR-003).
 - [ ] T059 [US1] On-device, quickstart §4 steps 1 and 3–5 (20 HA switches from the serial
