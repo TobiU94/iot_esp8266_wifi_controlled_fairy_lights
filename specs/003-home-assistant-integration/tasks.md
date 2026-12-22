@@ -233,7 +233,7 @@ stored safely and survive restarts. Nothing connects yet.
   the wear limits; the "reconnecting now" part of step 7 waits for PR 5).
   Grep the serial log for the dummy password (§8 step 1, partial). Open the PR and report it.
   Done 2026-12-21: 341 of 341 native tests (+50 settings, +9 page); release build flash
-  510,589 B (+6,756 against PR 1), RAM 39,444 B (+2,972; the page buffer is allocated per
+  510,553 B (+6,720 against PR 1), RAM 39,400 B (+2,928; the page buffer is allocated per
   request); uploaded by USB as 0.6.0. On-device: §3 step 1; §3 steps 4–5 without HA (save,
   reopen with the password field empty and "stored", an unchanged save writes nothing, the
   settings survived an RTS reset and a USB re-flash); §6 step 2 (all eight invalid forms
