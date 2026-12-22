@@ -7,6 +7,7 @@
 #include "OtaUpdater.h"
 #include "OtaStatusJson.h"
 #include "WifiStatusJson.h"
+#include "HaStatusJson.h"
 #include "ota_config.h"
 #include "BuildInfo.h"
 #include "HaSettingsPage.h"
@@ -29,7 +30,8 @@ namespace
         "GET    /build/info     - show firmware version, git commit hash and build timestamp\n"
         "GET    /wifi/status    - show Wi-Fi connection history since start\n"
         "GET    /ha/settings    - show the Home Assistant broker settings (form)\n"
-        "POST   /ha/settings    - save the broker settings (form submission)";
+        "POST   /ha/settings    - save the broker settings (form submission)\n"
+        "GET    /ha/status      - show the Home Assistant link state";
 
     // The format minus "%s" plus the suffix and its '\0' (sizeof counts it).
     char helpText[sizeof(HELP_FORMAT) - 2 + LampIdentity::SUFFIX_DIGITS];
@@ -120,6 +122,18 @@ void LightWebServer::begin()
 
     // Read-only: record() changes nothing (specs/004-wifi-reconnect FR-017).
     // No network name, address or password in the reply (contracts/wifi-status.md).
+    // Read-only: status() changes nothing (FR-021). No user or password in
+    // the reply (contracts/ha-http.md, FR-022).
+    _server.on("/ha/status", HTTP_GET, [this]()
+               {
+            static char jsonBuffer[HaStatusJson::BUFFER_SIZE];
+            if (!formatHaStatusJson(_haLink.status(), jsonBuffer, sizeof(jsonBuffer)))
+            {
+                _server.send(HTTP_CODE_INTERNAL_SERVER_ERROR, "text/plain", "HA status does not fit the response buffer");
+                return;
+            }
+            _server.send(HTTP_CODE_OK, "application/json", jsonBuffer); });
+
     _server.on("/wifi/status", HTTP_GET, [this]()
                {
             static char jsonBuffer[WifiStatusJson::BUFFER_SIZE];
