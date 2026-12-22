@@ -208,7 +208,8 @@ void LightWebServer::handleRoot()
     _server.send(200, "text/plain", helpText);
 }
 
-void LightWebServer::sendSettingsPage(int status, const SettingsView &view, const char *message)
+void LightWebServer::sendSettingsPage(int status, const SettingsView &view, const char *message,
+                                      const char *linkLineOverride)
 {
     // About 1.8 KB: too much for the 4 KB stack, and too much to keep in RAM
     // for a page that is rarely opened, so it lives on the heap for this
@@ -221,7 +222,8 @@ void LightWebServer::sendSettingsPage(int status, const SettingsView &view, cons
     }
     char linkLine[HaSettingsPage::LINK_LINE_MAX + 1];
     writeLinkLine(_haLink.status(), linkLine);
-    if (!formatSettingsPage(view, message, linkLine, page.get(), HaSettingsPage::BUFFER_SIZE))
+    if (!formatSettingsPage(view, message, linkLineOverride != nullptr ? linkLineOverride : linkLine, page.get(),
+                            HaSettingsPage::BUFFER_SIZE))
     {
         _server.send(HTTP_CODE_INTERNAL_SERVER_ERROR, "text/plain", "Settings page does not fit the response buffer");
         return;
@@ -253,16 +255,25 @@ void LightWebServer::handleSettingsPost()
         Serial.printf("[ha %lu ms] settings saved: address %s, port %u, user %s\n",
                       static_cast<unsigned long>(millis()), orNone(saved.address),
                       static_cast<unsigned>(saved.port), orNone(saved.user));
+        // The link applies the new settings on its next tick, so the page
+        // shows where it is going rather than the old state.
+        const bool valid = _brokerSettings.state() == SettingsState::Valid;
         sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(),
-                         _brokerSettings.state() == SettingsState::Valid ? "Saved. The lamp connects within a minute."
-                                                                          : "Saved. The HA link is off.");
+                         valid ? "Saved. The lamp connects within a minute." : "Saved. The HA link is off.",
+                         valid ? "HA link: connecting (new settings)" : "HA link: off (no broker address)");
         return;
     }
     case SubmitOutcome::Unchanged:
         // The link reconnects at once (FR-020f); with no address it stays off.
-        sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(),
-                         _brokerSettings.state() == SettingsState::Valid ? "No changes; reconnecting now"
-                                                                         : "No changes; the HA link is off");
+        if (_brokerSettings.state() == SettingsState::Valid)
+        {
+            sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(), "No changes; reconnecting now",
+                             "HA link: connecting (retry requested)");
+        }
+        else
+        {
+            sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(), "No changes; the HA link is off");
+        }
         return;
     case SubmitOutcome::Invalid:
         // The submitted values (never the password), so they can be fixed.

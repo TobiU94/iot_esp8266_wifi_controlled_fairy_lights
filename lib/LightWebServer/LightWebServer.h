@@ -24,7 +24,10 @@ private:
     void handleRoot();
     void handleNotFound();
     void handleSettingsPost();
-    void sendSettingsPage(int status, const SettingsView &view, const char *message);
+    // `linkLine` overrides the link's current state, for a save the link
+    // applies only on its next tick.
+    void sendSettingsPage(int status, const SettingsView &view, const char *message,
+                          const char *linkLine = nullptr);
 
     RelayController &_relay;
     OtaUpdater &_otaUpdater;
