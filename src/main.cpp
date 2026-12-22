@@ -11,6 +11,7 @@
 #include "wifi_config.h"
 #include "BuildInfo.h"
 #include "WifiSupervisor.h"
+#include "LampIdentity.h"
 
 #include "Esp8266VersionSource.h"
 #include "Esp8266FirmwareInstaller.h"
@@ -60,7 +61,11 @@ WifiSupervisor wifiSupervisor(wifiStation,
                                         WifiConfig::PORTAL_WINDOW_MS,
                                         WifiConfig::SELF_RESTART_MS});
 
-LightWebServer webServer(relay, otaUpdater, buildInfo, wifiSupervisor);
+// Who the lamp is to Home Assistant; built from the MAC in setup()
+// (specs/003-home-assistant-integration research R6).
+LampIdentity lampIdentity{};
+
+LightWebServer webServer(relay, otaUpdater, buildInfo, wifiSupervisor, lampIdentity);
 
 bool networkServicesStarted = false;
 
@@ -156,6 +161,12 @@ void setup()
     // restart...), so an unexplained restart can be told apart in the log.
     Serial.printf("reset reason: %s\n", ESP.getResetReason().c_str());
     wifiStation.begin();
+
+    uint8_t mac[LampIdentity::MAC_LENGTH];
+    WiFi.macAddress(mac);
+    lampIdentity = makeLampIdentity(mac);
+    Serial.printf("lamp: %s\n", lampIdentity.id);
+
     wifiSupervisor.begin();
 }
 
