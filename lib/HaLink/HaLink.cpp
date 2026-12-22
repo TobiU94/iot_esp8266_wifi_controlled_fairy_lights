@@ -361,6 +361,19 @@ LinkStatus HaLink::status() const
     return status;
 }
 
+void HaLink::installStarting()
+{
+    if (_phase != LinkPhase::Connected)
+    {
+        return;
+    }
+    refreshUptime();
+    // A clean DISCONNECT suppresses the will, so say "offline" first.
+    _client.publish(_topics.availability, HaMessages::OFFLINE, true);
+    _client.disconnect();
+    _held = lose(ConnectingCause::Install);
+}
+
 void HaLink::onMessage(const char *topic, const std::uint8_t *payload, std::size_t length)
 {
     if (std::strcmp(topic, _topics.command) == 0)

@@ -7,6 +7,7 @@
 #include "HaLinkDependencies.h"
 #include "HaMessages.h"
 #include "IClock.h"
+#include "IInstallListener.h"
 #include "ILightControl.h"
 #include "ILightState.h"
 #include "LampIdentity.h"
@@ -100,7 +101,7 @@ struct NetworkInfo
 // The link state machine (data-model.md "Transitions"). One action per
 // tick: an attempt, a message, or a report. The relay is switched only by
 // a command (FR-012). Owns none of its dependencies.
-class HaLink : public IBrokerMessageHandler
+class HaLink : public IBrokerMessageHandler, public IInstallListener
 {
 public:
     // `identity` is read in begin(), so it may be filled after construction.
@@ -117,6 +118,13 @@ public:
 
     // A pure read.
     LinkStatus status() const;
+
+    // IInstallListener (FR-016a): if connected, publishes "offline"
+    // (retained) and disconnects at once, inside the call, because the
+    // install blocks the lamp right after it. The next tick returns
+    // Connecting (install) and the one after attempts at once, which only
+    // happens if the install failed and the lamp is still running.
+    void installStarting() override;
 
     // IBrokerMessageHandler: only records the message; tick() acts on it.
     void onMessage(const char *topic, const std::uint8_t *payload, std::size_t length) override;
