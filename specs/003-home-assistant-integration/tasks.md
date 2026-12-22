@@ -255,28 +255,28 @@ stored safely and survive restarts. Nothing connects yet.
 
 **Purpose**: the types every link story's tests need.
 
-- [ ] T024 Create `lib/HaLink/HaLinkDependencies.h` with `IBrokerClient`,
+- [X] T024 Create `lib/HaLink/HaLinkDependencies.h` with `IBrokerClient`,
   `IBrokerMessageHandler`, `ConnectResult` (`Connected`, `Unreachable`, `LoginRefused`) and
   `ConnectOptions` (contracts/core-boundaries.md). Plain C++, no Arduino headers.
-- [ ] T025 [P] Create `test/mocks/MockHaDependencies.h` with `MockBrokerClient`. `poll()` is
+- [X] T025 [P] Create `test/mocks/MockHaDependencies.h` with `MockBrokerClient`. `poll()` is
   mocked so a test can deliver one message to the handler (an `Invoke` helper), matching the
   contract's "at most one packet".
-- [ ] T026 [P] Create `include/ha_config.h` with namespace `HaConfig` and data-model.md
+- [X] T026 [P] Create `include/ha_config.h` with namespace `HaConfig` and data-model.md
   "LinkTimes" (`LinkTimes.RETRY_FIRST_MS`, `LinkTimes.RETRY_MAX_MS`, `LinkTimes.SLOW_RETRY_MS`,
   `LinkTimes.KEEPALIVE_S`, `LinkTimes.CONNECT_TIMEOUT_MS`, `LinkTimes.REPLY_TIMEOUT_S`), each
   overridable with `-D HA_<NAME>` like `include/wifi_config.h`, with a comment pointing to
   FR-015 and research R2/R3.
-- [ ] T027 Create `lib/HaLink/HaLink.h/.cpp` with these types and a skeleton that compiles:
+- [X] T027 Create `lib/HaLink/HaLink.h/.cpp` with these types and a skeleton that compiles:
   `LinkPhase` (`Off`, `Connecting`, `Connected`, `Failing`), `LinkReason`, `LinkEvent`
   (data-model.md "LinkEvent"), `LinkStatus` (data-model.md `LinkStatus.state`,
   `LinkStatus.reason`, `LinkStatus.failuresInARow`, `LinkStatus.connectedForSeconds`,
   `LinkStatus.lastUpSecondsAgo`, `LinkStatus.broker`; null when Off or the settings are
   invalid), `LinkTimes`, `NetworkInfo` (joined, address text), and `HaLink` with the constructor of contracts/core-boundaries.md, `begin()`,
   `tick()` returning `None`, `status()`. `HaLink` implements `IBrokerMessageHandler`.
-- [ ] T028 Declare `lib/HaLink/HaMessages.h` (topic builders for the four topics of
+- [X] T028 Declare `lib/HaLink/HaMessages.h` (topic builders for the four topics of
   contracts/mqtt-topics.md, `formatDiscoveryConfig(...)`, `HaMessages::CONFIG_BUFFER_SIZE`)
   with stubs.
-- [ ] T029 Create `test/test_ha_link/test_ha_link.cpp` with a fixture: `StrictMock`s for the
+- [X] T029 Create `test/test_ha_link/test_ha_link.cpp` with a fixture: `StrictMock`s for the
   broker client and settings storage, a real `BrokerSettingsService` loaded with dummy
   settings (built with the same `FakeClock`), `StrictMock<MockLightControl>`, `FakeLightState`,
   `FakeClock`, a fixed
@@ -294,13 +294,13 @@ and announces; a command message switches the relay.
 
 ### Tests (write first; they must fail)
 
-- [ ] T030 [US1] Write `test/test_ha_messages/test_ha_messages.cpp` (contracts/mqtt-topics.md,
+- [X] T030 [US1] Write `test/test_ha_messages/test_ha_messages.cpp` (contracts/mqtt-topics.md,
   research R5): exact topics for a known ID; the exact discovery JSON for a known identity,
   version and address (no whitespace, abbreviated keys, `"name":null`, no `obj_id`, no
   brightness or color keys, the `mdl` text, `cu` = `http://<address>/`); JSON escaping of `"` and `\` in the
   version; the longest payload (64-char version, 15-char address) fits `CONFIG_BUFFER_SIZE`;
   a too-small buffer returns false.
-- [ ] T031 [US1] In `test/test_ha_link/test_ha_link.cpp`, tests for the first connect
+- [X] T031 [US1] In `test/test_ha_link/test_ha_link.cpp`, tests for the first connect
   (data-model.md "Transitions", FR-001, FR-004):
   - valid settings, joined: the first tick calls `connect()` with the settings, client ID
     `LampIdentity.id`, will topic and keepalive from `LinkTimes.KEEPALIVE_S`; returns
@@ -310,7 +310,7 @@ and announces; a command message switches the relay.
     the last three retained;
   - not joined: no call at all;
   - status after connect: `connected`.
-- [ ] T032 [US1] In `test/test_ha_link/test_ha_link.cpp`, tests for commands (FR-005, FR-008,
+- [X] T032 [US1] In `test/test_ha_link/test_ha_link.cpp`, tests for commands (FR-005, FR-008,
   FR-023): `ON` calls `turnOn()` and returns `Command(on)`; `OFF` likewise; a message on
   another topic is ignored; `on`, `ON ` and an empty payload call nothing and return
   `CommandIgnored` with the length, and the next tick re-publishes the state; one message per
@@ -318,8 +318,8 @@ and announces; a command message switches the relay.
 
 ### Implementation
 
-- [ ] T033 [US1] Implement `lib/HaLink/HaMessages.cpp` until T030 passes.
-- [ ] T034 [US1] Implement `begin()`, the `Connecting` → `Connected` path with the connect
+- [X] T033 [US1] Implement `lib/HaLink/HaMessages.cpp` until T030 passes.
+- [X] T034 [US1] Implement `begin()`, the `Connecting` → `Connected` path with the connect
   sequence, and command handling in `lib/HaLink/HaLink.cpp`, until T031 and T032 pass.
 
 **Checkpoint**: the core connects, announces and obeys commands.
@@ -333,21 +333,21 @@ re-announce.
 
 ### Tests (write first; they must fail)
 
-- [ ] T035 [US2] In `test/test_ha_link/test_ha_link.cpp`, tests for reports (FR-006, FR-007,
+- [X] T035 [US2] In `test/test_ha_link/test_ha_link.cpp`, tests for reports (FR-006, FR-007,
   research R9): `FakeLightState.on` flipped (as a web switch would) → the next tick publishes
   `ON`, retained, and returns `StateReported(on)`; no change → no publish; a failed publish
   (`false`) → retried on the next tick; a repeated `ON` command while on → no new report
   (edge case "Repeated on").
-- [ ] T036 [US2] In `test/test_ha_link/test_ha_link.cpp`, tests for HA's start-up message
+- [X] T036 [US2] In `test/test_ha_link/test_ha_link.cpp`, tests for HA's start-up message
   (FR-004, SC-008): `online` on `homeassistant/status` → config, `online` and state are
   published again and the tick returns `Reannounced`; any other payload there → nothing.
-- [ ] T037 [US2] Invariant test in `test/test_ha_link/test_ha_link.cpp`: across connect, loss,
+- [X] T037 [US2] Invariant test in `test/test_ha_link/test_ha_link.cpp`: across connect, loss,
   reconnect and settings changes, `turnOn()`/`turnOff()` are called only for a command
   (StrictMock fails otherwise) (FR-012).
 
 ### Implementation
 
-- [ ] T038 [US2] Implement the state comparison, forced reports and the re-announce in
+- [X] T038 [US2] Implement the state comparison, forced reports and the re-announce in
   `lib/HaLink/HaLink.cpp`, until T035–T037 pass and all earlier tests still pass.
 
 ---
@@ -359,25 +359,25 @@ deliberate disconnect says `offline` first.
 
 ### Tests (write first; they must fail)
 
-- [ ] T039 [US3] In `test/test_ha_link/test_ha_link.cpp`, tests for losses (data-model.md
+- [X] T039 [US3] In `test/test_ha_link/test_ha_link.cpp`, tests for losses (data-model.md
   "Transitions"): `isConnected()` false while `Connected` → `Connecting(lost)`, attempt on the
   next tick, no publish of `offline` (the broker's will does that); not joined while
   `Connected` → `Connecting(Wi-Fi lost)`, no attempts until joined; joined again → attempt at
   once, also from `Failing` before its retry is due (research R12); after a rejoin the config
   carries the new address.
-- [ ] T040 [US3] In `test/test_ha_link/test_ha_link.cpp`, tests for the backoff of
+- [X] T040 [US3] In `test/test_ha_link/test_ha_link.cpp`, tests for the backoff of
   `unreachable` (FR-015, `LinkTimes.RETRY_FIRST_MS`, `LinkTimes.RETRY_MAX_MS`): waits 5, 10,
   20, 30, 30 s, with each boundary checked at −1 ms and at the time; only the first failure
   returns `Failing(unreachable)`, later ones `None` (FR-021a); `LinkStatus.failuresInARow`
   counts; a connect resets it; clock wrap-around during a wait.
-- [ ] T041 [US3] In `test/test_ha_link/test_ha_link.cpp`, tests for the status times
+- [X] T041 [US3] In `test/test_ha_link/test_ha_link.cpp`, tests for the status times
   (`LinkStatus.connectedForSeconds`, `LinkStatus.lastUpSecondsAgo`): null before the first
   connect; `connectedForSeconds` while connected; `lastUpSecondsAgo` after a loss; both from
   the 64-bit uptime.
 
 ### Implementation
 
-- [ ] T042 [US3] Implement losses, the Wi-Fi input, the backoff and the status times
+- [X] T042 [US3] Implement losses, the Wi-Fi input, the backoff and the status times
   (data-model.md `LinkStatus.state`, `LinkStatus.reason`, `LinkStatus.failuresInARow`,
   `LinkStatus.connectedForSeconds`, `LinkStatus.lastUpSecondsAgo`, `LinkStatus.broker`) in
   `lib/HaLink/HaLink.cpp`, until T039–T041 pass and all earlier tests still pass.
@@ -391,14 +391,14 @@ settings changes take effect at once and leave HA's device in place.
 
 ### Tests (write first; they must fail)
 
-- [ ] T043 [US4] In `test/test_ha_link/test_ha_link.cpp`, tests for the off and invalid
+- [X] T043 [US4] In `test/test_ha_link/test_ha_link.cpp`, tests for the off and invalid
   states (FR-017, FR-015, `LinkTimes.SLOW_RETRY_MS`): `Empty` settings → `Off`, no call on the
   client in an hour of ticks (StrictMock); `Invalid` → `Failing(settingsInvalid)`, re-read
   after 300 s (not at 299.999 s); re-reading the same invalid record keeps `Failing`, raises
   `failuresInARow`, and returns no event; `Connecting` once the record is valid;
   `LoginRefused` → `Failing(loginRefused)`, next attempt after 300 s, then
   `Failing(unreachable)` returns an event because the reason changed.
-- [ ] T044 [US4] In `test/test_ha_link/test_ha_link.cpp`, tests for settings changes
+- [X] T044 [US4] In `test/test_ha_link/test_ha_link.cpp`, tests for settings changes
   (FR-020d, Q5, research R5): a new revision while connected → `offline` published retained,
   `disconnect()`, then `Connecting(settings changed)` and an attempt on the next tick,
   failures reset; new settings `Empty` → `offline`, `disconnect()`, `Off`, no attempts, and the
@@ -409,15 +409,21 @@ settings changes take effect at once and leave HA's device in place.
 
 ### Implementation
 
-- [ ] T045 [US4] Implement `Off`, the slow retries, the settings revision and retry request
+- [X] T045 [US4] Implement `Off`, the slow retries, the settings revision and retry request
   handling and the deliberate disconnect in `lib/HaLink/HaLink.cpp` (data-model.md
   `LinkStatus.state`, `LinkStatus.reason`, `LinkStatus.failuresInARow`, `LinkStatus.broker`),
   until T043–T044 pass and every earlier
   link test still passes. Keep `tick()` free of loops and allocation, one action per tick
   (Principle VIII).
-- [ ] T046 [US4] PR 3 evidence (no `src/main.cpp` change): native tests (count against T001),
+- [X] T046 [US4] PR 3 evidence (no `src/main.cpp` change): native tests (count against T001),
   release build with sizes. The link isn't wired, so the firmware behaves as after PR 2: say
   so, and state that no board upload or on-device check applies. Open the PR and report it.
+  Done 2026-12-22: 397 of 397 native tests (+10 messages, +46 link); release build flash
+  510,553 B, RAM 39,400 B, unchanged against PR 2 (the link isn't linked into the firmware yet).
+  As built: `tick()` tracks the Wi-Fi first on every tick, so a tick that returns a held-back
+  event doesn't hide a rejoin; a rejoin doesn't cut the 300 s re-read of invalid settings
+  short; when settings change while connected, `offline` is published in every case,
+  including the unreachable "new settings Invalid" row.
 
 **Checkpoint**: every link rule of US1–US4 is under native test.
 
