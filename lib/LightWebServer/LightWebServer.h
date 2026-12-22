@@ -6,6 +6,7 @@
 #include "WifiSupervisor.h"
 #include "LampIdentity.h"
 #include "BrokerSettingsService.h"
+#include "HaLink.h"
 
 class LightWebServer
 {
@@ -14,7 +15,7 @@ public:
     // (src/main.cpp builds it from the MAC in setup()).
     LightWebServer(RelayController &relay, OtaUpdater &otaUpdater, const BuildInfo &buildInfo,
                    const WifiSupervisor &wifiSupervisor, const LampIdentity &identity,
-                   BrokerSettingsService &brokerSettings);
+                   BrokerSettingsService &brokerSettings, const HaLink &haLink);
 
     void begin();
     void handleClient();
@@ -31,5 +32,6 @@ private:
     const WifiSupervisor &_wifiSupervisor;
     const LampIdentity &_identity;
     BrokerSettingsService &_brokerSettings;
+    const HaLink &_haLink;
     ESP8266WebServer _server;
 };

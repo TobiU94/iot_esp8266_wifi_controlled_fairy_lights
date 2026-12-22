@@ -94,7 +94,7 @@ WifiSupervisor wifiSupervisor(wifiStation,
                                         WifiConfig::PORTAL_WINDOW_MS,
                                         WifiConfig::SELF_RESTART_MS});
 
-LightWebServer webServer(relay, otaUpdater, buildInfo, wifiSupervisor, lampIdentity, brokerSettings);
+LightWebServer webServer(relay, otaUpdater, buildInfo, wifiSupervisor, lampIdentity, brokerSettings, haLink);
 
 bool networkServicesStarted = false;
 
