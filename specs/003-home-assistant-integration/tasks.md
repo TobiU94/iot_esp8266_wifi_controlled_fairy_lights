@@ -439,7 +439,8 @@ once, before the installer; `HaLink` publishes `offline` and disconnects inside 
 
 ### Types
 
-- [ ] T047 [US3] Create `lib/OtaUpdater/IInstallListener.h` with `IInstallListener`
+- [ ] T047 [US3] Create `lib/Hal/IInstallListener.h` (planned in `lib/OtaUpdater/`; moved so the
+  link's tests don't build the updater library) with `IInstallListener`
   (`installStarting()`, contracts/core-boundaries.md), include it from
   `lib/OtaUpdater/OtaDependencies.h`, and add `MockInstallListener` to
   `test/mocks/MockOtaDependencies.h`.

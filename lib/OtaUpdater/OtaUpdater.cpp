@@ -46,6 +46,7 @@ OtaUpdater::OtaUpdater(
     IClock &clock,
     const IWallClock &wallClock,
     const ILightState &lights,
+    IInstallListener &installListener,
     uint32_t checkIntervalMs,
     uint32_t retryBaseMs)
     : _buildInfo(buildInfo),
@@ -55,6 +56,7 @@ OtaUpdater::OtaUpdater(
       _clock(clock),
       _wallClock(wallClock),
       _lights(lights),
+      _installListener(installListener),
       _checkIntervalMs(checkIntervalMs),
       _retryBaseMs(retryBaseMs),
       _plausibilityFloor(UtcTime::plausibilityFloor(buildInfo.buildTimestamp)),

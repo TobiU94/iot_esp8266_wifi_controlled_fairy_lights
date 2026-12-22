@@ -170,8 +170,8 @@ PR 1: Groundwork ─> PR 2: Broker settings ─> PR 3: HaLink core ─> PR 4: In
 
 ### PR 4: Install notice (FR-016a)
 
-- `IInstallListener` in its own header `lib/OtaUpdater/IInstallListener.h` (included by
-  `OtaDependencies.h`, so `HaLink` needs only this one) and its mock. `OtaUpdater` takes it
+- `IInstallListener` in its own header `lib/Hal/IInstallListener.h` (included by
+  `OtaDependencies.h`; in `lib/Hal` so the link's tests don't build the updater library) and its mock. `OtaUpdater` takes it
   as a constructor argument and calls `installStarting()` once, right before installing, on the
   automatic and the requested path. The existing `OtaUpdater` test fixture gains the mock;
   tests that install expect the call (research R11).
@@ -254,7 +254,8 @@ include/
 └── ha_config.h                    # new: link times (PR 3)
 lib/
 ├── Hal/ILightControl.h            # new contract (PR 1)
-├── OtaUpdater/                    # IInstallListener; OtaUpdater calls it (PR 4)
+├── Hal/IInstallListener.h         # new contract (PR 4)
+├── OtaUpdater/                    # OtaUpdater calls IInstallListener (PR 4)
 ├── RelayController/               # implements ILightControl (PR 1)
 ├── BrokerSettings/                # new core (PR 2)
 │   ├── BrokerSettingsDependencies.h   # ISettingsStorage

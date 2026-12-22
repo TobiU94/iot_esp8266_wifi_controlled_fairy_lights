@@ -116,6 +116,7 @@ public:
         IClock &clock,
         const IWallClock &wallClock,
         const ILightState &lights,
+        IInstallListener &installListener,
         uint32_t checkIntervalMs,
         uint32_t retryBaseMs);
 
@@ -172,6 +173,7 @@ private:
     IClock &_clock;
     const IWallClock &_wallClock;
     const ILightState &_lights;
+    IInstallListener &_installListener; // told before each install (FR-016a of spec 003)
 
     uint32_t _checkIntervalMs;
     uint32_t _retryBaseMs; // first retry wait after a failed automatic check

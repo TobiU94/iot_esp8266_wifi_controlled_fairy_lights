@@ -34,6 +34,16 @@ Esp8266WallClock wallClock; // real time from NTP, for the times in /ota/status
 Esp8266Hal hal;
 RelayController relay(hal, D1);
 
+// Told before each install; nothing listens yet (the Home Assistant link
+// takes this place in a later firmware, specs/003-home-assistant-integration
+// FR-016a).
+class NoInstallListener : public IInstallListener
+{
+public:
+    void installStarting() override {}
+};
+NoInstallListener noInstallListener;
+
 // instantiate the over-the-air (OTA) firmware update service; it asks the
 // relay whether the lights are on before an automatic install
 OtaUpdater otaUpdater(buildInfo,
@@ -43,6 +53,7 @@ OtaUpdater otaUpdater(buildInfo,
                       systemClock,
                       wallClock,
                       relay,
+                      noInstallListener,
                       OtaConfig::CHECK_INTERVAL_MS,
                       OtaConfig::RETRY_BASE_MS);
 

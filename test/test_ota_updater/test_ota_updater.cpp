@@ -229,6 +229,7 @@ namespace
         FakeClock clock;
         FakeWallClock wallClock; // no real time
         FakeLightState lights;   // off: automatic installs run at once
+        StrictMock<MockInstallListener> installListener;
 
         OtaUpdater updater{
             buildInfo,
@@ -238,6 +239,7 @@ namespace
             clock,
             wallClock,
             lights,
+            installListener,
             CHECK_INTERVAL_MS,
             RETRY_BASE_MS};
     };
@@ -1115,6 +1117,7 @@ namespace
         FakeClock clock;
         FakeWallClock wallClock; // no real time
         FakeLightState lights;   // off: automatic installs run at once
+        StrictMock<MockInstallListener> installListener;
         std::unique_ptr<OtaUpdater> updater;
 
         void start(uint32_t checkIntervalMs, uint32_t retryBaseMs, uint32_t startMs = 0)
@@ -1122,7 +1125,7 @@ namespace
             clock.currentMs = startMs;
             updater = std::make_unique<OtaUpdater>(
                 buildInfo, FIRMWARE_URL, versionSource, firmwareInstaller, clock,
-                wallClock, lights, checkIntervalMs, retryBaseMs);
+                wallClock, lights, installListener, checkIntervalMs, retryBaseMs);
         }
 
         // A tick() that must run an automatic check, fetching with `action`.
