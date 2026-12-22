@@ -1,4 +1,6 @@
 #include <limits>
+#include <memory>
+#include <new>
 #include <ESP8266HTTPClient.h>
 #include "LightWebServer.h"
 #include "RelayController.h"
@@ -7,6 +9,7 @@
 #include "WifiStatusJson.h"
 #include "ota_config.h"
 #include "BuildInfo.h"
+#include "HaSettingsPage.h"
 
 namespace
 {
@@ -24,16 +27,29 @@ namespace
         "GET    /ota/config     - show configuration of OtaUpdater for remote firmware upgrades\n"
         "POST   /ota/check-now  - manually trigger a check for new firmware version\n"
         "GET    /build/info     - show firmware version, git commit hash and build timestamp\n"
-        "GET    /wifi/status    - show Wi-Fi connection history since start";
+        "GET    /wifi/status    - show Wi-Fi connection history since start\n"
+        "GET    /ha/settings    - show the Home Assistant broker settings (form)\n"
+        "POST   /ha/settings    - save the broker settings (form submission)";
 
     // The format minus "%s" plus the suffix and its '\0' (sizeof counts it).
     char helpText[sizeof(HELP_FORMAT) - 2 + LampIdentity::SUFFIX_DIGITS];
+
+    // The link comes in a later firmware (specs/003-home-assistant-integration
+    // plan, PR 5); until then the page says so, and the save messages don't
+    // promise a connection.
+    const char *const LINK_LINE = "HA link: not available in this firmware yet";
+
+    const char *orNone(const char *text)
+    {
+        return text[0] == '\0' ? "(none)" : text;
+    }
 }
 
 LightWebServer::LightWebServer(RelayController &relay, OtaUpdater &otaUpdater, const BuildInfo &buildInfo,
-                               const WifiSupervisor &wifiSupervisor, const LampIdentity &identity)
+                               const WifiSupervisor &wifiSupervisor, const LampIdentity &identity,
+                               BrokerSettingsService &brokerSettings)
     : _relay(relay), _otaUpdater(otaUpdater), _buildInfo(buildInfo), _wifiSupervisor(wifiSupervisor),
-      _identity(identity), _server(80) {}
+      _identity(identity), _brokerSettings(brokerSettings), _server(80) {}
 
 void LightWebServer::begin()
 {
@@ -138,6 +154,16 @@ void LightWebServer::begin()
                             _buildInfo.buildTimestamp);
                     _server.send(HTTP_CODE_OK, "application/json", jsonBuffer); });
 
+    // The Home Assistant broker settings (contracts/ha-http.md). GET only
+    // reads (FR-020a); POST is the one route that changes them. The routes
+    // are matched in order, so the last one answers every other method.
+    _server.on("/ha/settings", HTTP_GET, [this]()
+               { sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(), ""); });
+    _server.on("/ha/settings", HTTP_POST, [this]()
+               { handleSettingsPost(); });
+    _server.on("/ha/settings", HTTP_ANY, [this]()
+               { _server.send(HTTP_CODE_METHOD_NOT_ALLOWED, "text/plain", "Method not allowed: use GET or POST"); });
+
     _server.on("/ota/check-now", [this]()
                {
         _server.send(
@@ -156,6 +182,76 @@ void LightWebServer::handleClient()
 void LightWebServer::handleRoot()
 {
     _server.send(200, "text/plain", helpText);
+}
+
+void LightWebServer::sendSettingsPage(int status, const SettingsView &view, const char *message)
+{
+    // About 1.8 KB: too much for the 4 KB stack, and too much to keep in RAM
+    // for a page that is rarely opened, so it lives on the heap for this
+    // request only. send() streams it without a copy.
+    std::unique_ptr<char[]> page(new (std::nothrow) char[HaSettingsPage::BUFFER_SIZE]);
+    if (!page)
+    {
+        _server.send(HTTP_CODE_SERVICE_UNAVAILABLE, "text/plain", "Not enough memory for the settings page");
+        return;
+    }
+    if (!formatSettingsPage(view, message, LINK_LINE, page.get(), HaSettingsPage::BUFFER_SIZE))
+    {
+        _server.send(HTTP_CODE_INTERNAL_SERVER_ERROR, "text/plain", "Settings page does not fit the response buffer");
+        return;
+    }
+    _server.send(status, "text/html", page.get());
+}
+
+// Saves the submitted broker settings. Blocks only for the flash write
+// (tens of ms, FR-020e). Never logs or shows the password (FR-022).
+void LightWebServer::handleSettingsPost()
+{
+    // A missing field counts as empty; the strings live until the reply.
+    const String address = _server.arg("address");
+    const String port = _server.arg("port");
+    const String user = _server.arg("user");
+    const String password = _server.arg("password");
+    SettingsForm form;
+    form.address = address.c_str();
+    form.port = port.c_str();
+    form.user = user.c_str();
+    form.password = password.c_str();
+
+    const SubmitResult result = _brokerSettings.submit(form);
+    switch (result.outcome)
+    {
+    case SubmitOutcome::Saved:
+    {
+        const BrokerSettings &saved = _brokerSettings.settings();
+        Serial.printf("[ha %lu ms] settings saved: address %s, port %u, user %s\n",
+                      static_cast<unsigned long>(millis()), orNone(saved.address),
+                      static_cast<unsigned>(saved.port), orNone(saved.user));
+        sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(),
+                         _brokerSettings.state() == SettingsState::Valid ? "Saved." : "Saved. The HA link is off.");
+        return;
+    }
+    case SubmitOutcome::Unchanged:
+        sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(), "No changes; nothing saved");
+        return;
+    case SubmitOutcome::Invalid:
+        // The submitted values (never the password), so they can be fixed.
+        sendSettingsPage(HTTP_CODE_BAD_REQUEST, viewOfForm(form, _brokerSettings.view().passwordStored),
+                         result.message);
+        return;
+    case SubmitOutcome::TooSoon:
+        sendSettingsPage(HTTP_CODE_TOO_MANY_REQUESTS, _brokerSettings.view(),
+                         "Please wait a few seconds before saving again");
+        return;
+    case SubmitOutcome::LimitReached:
+        sendSettingsPage(HTTP_CODE_TOO_MANY_REQUESTS, _brokerSettings.view(),
+                         "Saved too often since the last restart; restart the lamp to save again");
+        return;
+    case SubmitOutcome::StorageFailed:
+        sendSettingsPage(HTTP_CODE_INTERNAL_SERVER_ERROR, _brokerSettings.view(),
+                         "Could not save; previous settings kept");
+        return;
+    }
 }
 
 void LightWebServer::handleNotFound()
