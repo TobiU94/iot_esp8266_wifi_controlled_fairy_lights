@@ -439,7 +439,7 @@ once, before the installer; `HaLink` publishes `offline` and disconnects inside 
 
 ### Types
 
-- [ ] T047 [US3] Create `lib/Hal/IInstallListener.h` (planned in `lib/OtaUpdater/`; moved so the
+- [X] T047 [US3] Create `lib/Hal/IInstallListener.h` (planned in `lib/OtaUpdater/`; moved so the
   link's tests don't build the updater library) with `IInstallListener`
   (`installStarting()`, contracts/core-boundaries.md), include it from
   `lib/OtaUpdater/OtaDependencies.h`, and add `MockInstallListener` to
@@ -453,30 +453,35 @@ once, before the installer; `HaLink` publishes `offline` and disconnects inside 
 
 ### Tests (write first; they must fail)
 
-- [ ] T048 [US3] In `test/test_ota_updater/test_ota_updater.cpp`, with a `StrictMock` listener in
+- [X] T048 [US3] In `test/test_ota_updater/test_ota_updater.cpp`, with a `StrictMock` listener in
   a new fixture: `installStarting()` is called exactly once and before the installer's install
   call (`InSequence`), on the automatic path and on `checkForUpdateNow()`; not called when no
   update is available, when the version lookup fails or is invalid, or while an update waits for
   the lights to go off; called again for a later install attempt after a failed one.
-- [ ] T049 [US3] In `test/test_ha_link/test_ha_link.cpp`, tests for `installStarting()`
+- [X] T049 [US3] In `test/test_ha_link/test_ha_link.cpp`, tests for `installStarting()`
   (data-model.md "Transitions"): while `Connected`, `offline` retained and `disconnect()` inside
   the call (`InSequence`), then the next tick returns `Connecting(install)` and attempts at once
   (the failed-install case); while `Off`, `Connecting` or `Failing`, no client call and no event.
 
 ### Implementation
 
-- [ ] T050 [US3] Call the listener in `OtaUpdater::install()` (`lib/OtaUpdater/OtaUpdater.cpp`),
+- [X] T050 [US3] Call the listener in `OtaUpdater::install()` (`lib/OtaUpdater/OtaUpdater.cpp`),
   right before the installer, until T048 passes. Existing `OtaUpdater` tests that install now
   get an `EXPECT_CALL(listener, installStarting())` (the `StrictMock` fails them otherwise);
   every other existing test stays unchanged and passes.
-- [ ] T051 [US3] Implement `HaLink::installStarting()` and the held-back event in
+- [X] T051 [US3] Implement `HaLink::installStarting()` and the held-back event in
   `lib/HaLink/HaLink.cpp`, until T049 passes and every earlier link test still does.
-- [ ] T052 [US3] PR 4 evidence: native tests (count against T001), release build with sizes,
+- [X] T052 [US3] PR 4 evidence: native tests (count against T001), release build with sizes,
   board upload, and on-device one update check with no newer release (debug build,
   `OTA_CHECK_INTERVAL_MS=300000`): the check runs and logs as before. The listener does nothing
   yet, so the firmware behaves as before; state that the full update cycle is the release's
   (quickstart §9, Principle III), and that the failed-install reconnect is verified natively
   only. Open the PR and report it.
+  Done 2026-12-22: 406 native tests pass (397 + 6 updater + 3 link); release build flash
+  510,625 B, RAM 39,416 B. Uploaded by USB as a release build with `FIRMWARE_VERSION=0.6.0`
+  instead of the debug build, because the debug build reports version `debugBuild` and would
+  install v0.6.0 at once. The boot check failed once (`connection failed`, as in PR 2); the retry
+  60 s later reported `upToDate`. `/`, `/ha/settings` and `/wifi/status` answer as before.
 
 **Checkpoint**: the update code notifies before installing; nothing visible changes yet.
 
