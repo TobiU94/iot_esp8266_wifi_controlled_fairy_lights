@@ -265,7 +265,12 @@ void LightWebServer::handleSettingsPost()
     }
     case SubmitOutcome::Unchanged:
         // The link reconnects at once (FR-020f); with no address it stays off.
-        if (_brokerSettings.state() == SettingsState::Valid)
+        if (_brokerSettings.state() == SettingsState::Valid && _haLink.status().state == LinkPhase::Connected)
+        {
+            // A connected link ignores the retry request; nothing to do.
+            sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(), "No changes; the HA link is connected");
+        }
+        else if (_brokerSettings.state() == SettingsState::Valid)
         {
             sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(), "No changes; reconnecting now",
                              "HA link: connecting (retry requested)");
