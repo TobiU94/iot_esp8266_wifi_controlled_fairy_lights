@@ -40,7 +40,7 @@ GET    /ha/status      - show the Home Assistant link state
 | Case | Status | Body |
 |---|---|---|
 | Saved | `200 text/html` | the form with the new values and "Saved. The lamp connects within a minute." or "Saved. The HA link is off." |
-| Unchanged | `200 text/html` | the form and "No changes; reconnecting now" (nothing written; FR-020f) |
+| Unchanged | `200 text/html` | the form and "No changes; reconnecting now", "No changes; the HA link is connected" while it is connected (a connected link ignores the retry request), or "No changes; the HA link is off" when no address is stored (nothing written; FR-020f) |
 | Too soon, or the per-boot limit reached | `429 text/html` | the form with the previous values and "Please wait a few seconds before saving again" or "Saved too often since the last restart; restart the lamp to save again" (FR-020f) |
 | Invalid input, including a changed user without its password | `400 text/html` | the form with the submitted values (never the password) and the message from the data model; nothing changed (FR-020b, FR-020c) |
 | Storage write failed | `500 text/html` | the form with the previous values and "Could not save; previous settings kept" |

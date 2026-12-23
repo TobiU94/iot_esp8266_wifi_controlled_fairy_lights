@@ -34,10 +34,31 @@ namespace
     // The format minus "%s" plus the suffix and its '\0' (sizeof counts it).
     char helpText[sizeof(HELP_FORMAT) - 2 + LampIdentity::SUFFIX_DIGITS];
 
-    // The link comes in a later firmware (specs/003-home-assistant-integration
-    // plan, PR 5); until then the page says so, and the save messages don't
-    // promise a connection.
-    const char *const LINK_LINE = "HA link: not available in this firmware yet";
+    // The link state in one line for the settings page (contracts/ha-http.md).
+    // The longest, "connected to" with a 63-character address and port 65535,
+    // takes 91 characters, under HaSettingsPage::LINK_LINE_MAX.
+    void writeLinkLine(const LinkStatus &status, char (&line)[HaSettingsPage::LINK_LINE_MAX + 1])
+    {
+        switch (status.state)
+        {
+        case LinkPhase::Connected:
+            snprintf_P(line, sizeof(line), PSTR("HA link: connected to %s:%u"), status.brokerAddress,
+                     static_cast<unsigned>(status.brokerPort));
+            return;
+        case LinkPhase::Connecting:
+            snprintf_P(line, sizeof(line), PSTR("HA link: connecting"));
+            return;
+        case LinkPhase::Failing:
+            snprintf_P(line, sizeof(line), PSTR("HA link: failing (%s)"),
+                     status.reason == LinkReason::LoginRefused      ? "login refused"
+                     : status.reason == LinkReason::SettingsInvalid ? "stored settings invalid"
+                                                                    : "broker unreachable");
+            return;
+        case LinkPhase::Off:
+            break;
+        }
+        snprintf_P(line, sizeof(line), PSTR("HA link: off (no broker address)"));
+    }
 
     const char *orNone(const char *text)
     {
@@ -47,9 +68,9 @@ namespace
 
 LightWebServer::LightWebServer(RelayController &relay, OtaUpdater &otaUpdater, const BuildInfo &buildInfo,
                                const WifiSupervisor &wifiSupervisor, const LampIdentity &identity,
-                               BrokerSettingsService &brokerSettings)
+                               BrokerSettingsService &brokerSettings, const HaLink &haLink)
     : _relay(relay), _otaUpdater(otaUpdater), _buildInfo(buildInfo), _wifiSupervisor(wifiSupervisor),
-      _identity(identity), _brokerSettings(brokerSettings), _server(80) {}
+      _identity(identity), _brokerSettings(brokerSettings), _haLink(haLink), _server(80) {}
 
 void LightWebServer::begin()
 {
@@ -62,11 +83,14 @@ void LightWebServer::begin()
     _server.on("/on", [this]()
                { 
         _server.send(HTTP_CODE_OK, "text/plain", "LIGHTS ON");
-        _relay.turnOn(); });
+        _relay.turnOn();
+        // Arrival time for the switching limits (FR-013b); the link reports it.
+        Serial.printf_P(PSTR("[light %lu ms] /on -> on\n"), static_cast<unsigned long>(millis())); });
     _server.on("/off", [this]()
                {
                    _server.send(HTTP_CODE_OK, "text/plain", "LIGHTS OFF");
-                   _relay.turnOff(); });
+                   _relay.turnOff();
+                   Serial.printf_P(PSTR("[light %lu ms] /off -> off\n"), static_cast<unsigned long>(millis())); });
 
     _server.on("/ota/version", [this]()
                { _server.send(HTTP_CODE_OK, "text/plain", _otaUpdater.getCurrentFirmwareVersion()); });
@@ -184,7 +208,8 @@ void LightWebServer::handleRoot()
     _server.send(200, "text/plain", helpText);
 }
 
-void LightWebServer::sendSettingsPage(int status, const SettingsView &view, const char *message)
+void LightWebServer::sendSettingsPage(int status, const SettingsView &view, const char *message,
+                                      const char *linkLineOverride)
 {
     // About 1.8 KB: too much for the 4 KB stack, and too much to keep in RAM
     // for a page that is rarely opened, so it lives on the heap for this
@@ -195,7 +220,10 @@ void LightWebServer::sendSettingsPage(int status, const SettingsView &view, cons
         _server.send(HTTP_CODE_SERVICE_UNAVAILABLE, "text/plain", "Not enough memory for the settings page");
         return;
     }
-    if (!formatSettingsPage(view, message, LINK_LINE, page.get(), HaSettingsPage::BUFFER_SIZE))
+    char linkLine[HaSettingsPage::LINK_LINE_MAX + 1];
+    writeLinkLine(_haLink.status(), linkLine);
+    if (!formatSettingsPage(view, message, linkLineOverride != nullptr ? linkLineOverride : linkLine, page.get(),
+                            HaSettingsPage::BUFFER_SIZE))
     {
         _server.send(HTTP_CODE_INTERNAL_SERVER_ERROR, "text/plain", "Settings page does not fit the response buffer");
         return;
@@ -227,12 +255,30 @@ void LightWebServer::handleSettingsPost()
         Serial.printf("[ha %lu ms] settings saved: address %s, port %u, user %s\n",
                       static_cast<unsigned long>(millis()), orNone(saved.address),
                       static_cast<unsigned>(saved.port), orNone(saved.user));
+        // The link applies the new settings on its next tick, so the page
+        // shows where it is going rather than the old state.
+        const bool valid = _brokerSettings.state() == SettingsState::Valid;
         sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(),
-                         _brokerSettings.state() == SettingsState::Valid ? "Saved." : "Saved. The HA link is off.");
+                         valid ? "Saved. The lamp connects within a minute." : "Saved. The HA link is off.",
+                         valid ? "HA link: connecting (new settings)" : "HA link: off (no broker address)");
         return;
     }
     case SubmitOutcome::Unchanged:
-        sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(), "No changes; nothing saved");
+        // The link reconnects at once (FR-020f); with no address it stays off.
+        if (_brokerSettings.state() == SettingsState::Valid && _haLink.status().state == LinkPhase::Connected)
+        {
+            // A connected link ignores the retry request; nothing to do.
+            sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(), "No changes; the HA link is connected");
+        }
+        else if (_brokerSettings.state() == SettingsState::Valid)
+        {
+            sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(), "No changes; reconnecting now",
+                             "HA link: connecting (retry requested)");
+        }
+        else
+        {
+            sendSettingsPage(HTTP_CODE_OK, _brokerSettings.view(), "No changes; the HA link is off");
+        }
         return;
     case SubmitOutcome::Invalid:
         // The submitted values (never the password), so they can be fixed.

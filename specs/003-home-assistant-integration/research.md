@@ -270,6 +270,13 @@ flash 503,473 of 1,044,464 bytes (48.2 %), RAM 36,328 of 81,920 bytes (44.3 %).
 512–768 bytes on the heap, settings copy about 330 bytes, client state). Each PR reports the
 measured numbers; the OTA budget (image ≤ 1,044,464 bytes) isn't at risk.
 
+**Measured with the link wired (PR 5, 2026-12-22)**: flash 519,225 bytes (+15.8 KB), RAM
+40,636 bytes (+4.3 KB static: the settings page and service of PR 2, the broker client, the
+link, and the config format, which core code can't keep in flash; the new log texts are in
+flash). On the lamp, with the link off: 35.7 KB free heap and a largest free block of 29.4 KB
+at idle, at least 20.1 KB right after an HTTPS version check, which succeeded. The TLS client
+needs about 17 KB in one block.
+
 ## R14: Flash wear from the unauthenticated settings page (FR-020f)
 
 **Finding**: each `EEPROM.commit()` erases and writes one 4 KB flash sector (R7). SPI flash
