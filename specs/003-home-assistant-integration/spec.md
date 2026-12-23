@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Draft
+**Status**: Released in v0.7.0 (PRs #84–#89, release PR #90; 2026-12-23)
 
 **Input**: User description: "so, I want to conveniently be able to control the lights from my Home Assistant app, too. In a previous session, another agent suggested that MQTT would be the method of choice to achieve this. Is that true? Or are there better options? Please take a look at HOME_ASSISTANT_MQTT_INTEGRATION.md and help specifying the feature please."
 
