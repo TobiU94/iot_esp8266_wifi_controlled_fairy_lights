@@ -14,8 +14,8 @@
 //
 // Verification: on-device, quickstart §3 steps 4-5: passed 2026-12-21
 // (specs/003-home-assistant-integration/tasks.md T023): the settings
-// survived an RTS reset and a USB re-flash. §9 (an OTA update) is still
-// unverified; it runs with the release.
+// survived an RTS reset and a USB re-flash. §9 passed 2026-12-23 (T071,
+// T072): the settings survived OTA updates to v0.6.0 and v0.7.0.
 class Esp8266SettingsStorage : public ISettingsStorage
 {
 public:

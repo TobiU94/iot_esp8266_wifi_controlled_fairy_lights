@@ -16,9 +16,11 @@
 // 1 s). Worst case, a broker that accepts TCP but never answers: about
 // 1.6 s. poll() reads at most one arrived packet and doesn't wait.
 //
-// Verification: these bounds and the keepalive behavior come from reading
-// PubSubClient's source; they are checked on the lamp with quickstart §3,
-// §5, §6 step 1 and §7, and unverified until then.
+// Verification: on-device, quickstart §3-§7: passed 2026-12-22 and
+// 2026-12-23 (specs/003-home-assistant-integration/tasks.md T058-T062,
+// T071): an attempt took 303 ms against a silent host, at most 66 ms
+// against a refusing port, and a 3.2 s update check kept the link. The
+// 1.6 s worst case and a 15 s block (research R3) remain unverified.
 //
 // The password is passed to PubSubClient only; it is never logged.
 class Esp8266BrokerClient : public IBrokerClient
