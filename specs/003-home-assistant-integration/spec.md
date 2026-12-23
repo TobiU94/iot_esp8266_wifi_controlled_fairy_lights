@@ -10,7 +10,8 @@
 
 **Background**: the owner's planning note `HOME_ASSISTANT_MQTT_INTEGRATION.md` (untracked,
 2026-12-11). This spec takes over its goals and topic sketch as input and sharpens two
-points (see "Refinements to the planning note").
+points (see "Refinements to the planning note"). The owner deleted the note on 2026-12-23,
+after the release: this spec and the README section "Home Assistant" supersede it.
 
 ## Overview
 

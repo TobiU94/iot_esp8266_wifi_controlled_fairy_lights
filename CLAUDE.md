@@ -131,8 +131,8 @@ Follow the surrounding code:
   run `chmod +x` *and* `git add --chmod=+x`. Git skips a hook that isn't
   executable on disk.
 - **Untracked work belongs to the owner.** That includes `dev_process/`,
-  `feature_backlog/`, `remote_control_app/`, `HOME_ASSISTANT_MQTT_INTEGRATION.md`,
-  coverage reports and `TODO` (gitignored). Leave them alone unless asked.
+  `feature_backlog/`, `remote_control_app/`, coverage reports and `TODO`
+  (gitignored). Leave them alone unless asked.
   The same goes for local `git stash` entries, which hold paused work.
 - **Third-party action outputs.** actionlint doesn't check the outputs of
   third-party actions (for example `mathieudutour/github-tag-action` in the
