@@ -118,7 +118,7 @@ How the lamp finds its way back onto Wi-Fi (spec 004):
 * **When the connection drops** while the lamp runs, the lights stay as they are and the setup network does not open. The lamp retries every 30 s and is back within about 2 minutes of the router.
 * **As a last resort**, after 1 hour offline without a break (counted from power-on until the first connection, then from each loss) the lamp restarts itself, but only with the lights off, so the lights never go off by surprise. After such a restart the setup network stays closed; the lamp only retries its saved network and restarts again after each further hour offline. The serial log shows `started by self-restart: yes/no` at every start. A lamp that lost Wi-Fi with the lights on never restarts itself; if its connection gets stuck, unplug it.
 * **To enter a different network**, unplug the lamp and plug it in again while the saved network is out of reach (or turned off): the setup network then opens for 5 minutes.
-* The serial log (115200 baud) shows the chip's reset reason at every start (`reset reason: Power On`, `External System`, `Software/System restart`…) and every change: `Joined`, `Lost`, `Rejoined` with the outage length, `SetupOpened`, `SetupClosed` with its reason. It never shows the password.
+* The serial log (115200 baud) shows the chip's reset reason at every start (`reset reason: Power On`, `External System`, `Software/System restart`…) and every change: `Joined`, `Lost`, `Rejoined` with the outage length, `SetupOpened`, `SetupClosed` with its reason, `NewNetworkFailed` (submitted details didn't join), and `SelfRestart`. It never shows the password.
 
 `GET /wifi/status` shows the connection history since start, for example after a night with router trouble:
 
@@ -141,3 +141,65 @@ Known limitations (current behavior):
 * **The setup network is open.** `FairyLight-Setup` has no password. Anyone in radio range who joins it while it is open can enter a different network for the lamp and so take control of its lights. It is open only for 5 minutes after a power-on in which the saved network can't be reached, or for as long as no network is saved.
 * **Submitting details pauses the setup pages** for up to about 22 s while the lamp tries them.
 * **The relay pin before the firmware starts.** Between power-on and the start of the firmware (roughly 100–300 ms) the level of the relay pin (D1) is set by the hardware, not the firmware. Whether the relay clicks in that moment depends on the relay module.
+
+---
+
+### Home Assistant
+
+The lamp can be controlled from Home Assistant (HA) over MQTT (spec 003, `specs/003-home-assistant-integration/`). It appears in HA by itself as a device **"Fairy Lights <suffix>"** with one on/off light; `<suffix>` is the end of the lamp's MAC address, shown on its start page `/` and in the router as `ESP-<suffix>`. The web endpoints keep working as before, with or without HA.
+
+**What to set up in HA (once):**
+
+1. Give the HA machine a **fixed IP address** in the router (FRITZ!Box: Heimnetz → Netzwerk → the device → "always assign the same IPv4 address").
+2. Install the **Mosquitto broker** add-on (Settings → Add-ons → Add-on Store), turn on "Start on boot" and start it.
+3. Add the **MQTT** integration (Settings → Devices & services; it's usually offered as discovered). Leave discovery on, with the prefix `homeassistant`.
+4. Create an HA login for the lamps (Settings → People → Add person → Allow login; local access only, not administrator). The Mosquitto add-on accepts HA logins. The login needs write access to the lamp's command topic, which an HA login has.
+5. On the lamp, open `http://<lamp>/ha/settings` and enter the broker's IP address, port 1883, and that login. The lamp connects within a minute; the page shows the link state.
+
+**Behavior:**
+
+* **Switching:** HA's on/off switches the relay; the lamp reports every switch back, also switches made with `/on` and `/off`, so HA always shows the last command. The state is the *commanded* state: the lamp has no sensor, and the device model in HA says so.
+* **Unavailable:** HA shows the lamp unavailable within about 45 s of a power cut or network loss (the broker's last will), and at once when the link is switched off, the settings change, or a firmware install starts.
+* **After a restart** the lights are off, and HA shows them off. A command left on the broker while the lamp was away is deleted, not applied.
+* **When HA restarts**, the lamp announces itself again; name, room and automations in HA are kept.
+* **Without a broker** the lamp works as before: lights, web endpoints and updates. It retries after 5, 10, 20 and then every 30 s, and every 5 minutes after a refused login or with damaged stored settings. A link event never switches the lights.
+* **Switching the link off:** clear the broker address. The lamp shows unavailable in HA and stays there with its name, room and automations; delete the device in HA if you no longer want it.
+* The serial log shows each change of the link (`[ha <ms>] Connecting (…)`, `Connected to …`, `Failing (…)`, `Off`), each command and report, and each settings change, never a payload or the password. `/on` and `/off` are logged as `[light <ms>] …`.
+
+**Checking the link:** `GET /ha/status` says whether the link works and, if not, why:
+
+```json
+{
+  "state": "failing",
+  "reason": "loginRefused",
+  "failuresInARow": 3,
+  "connectedForSeconds": null,
+  "lastUpSecondsAgo": 912,
+  "broker": { "address": "192.168.178.20", "port": 1883 }
+}
+```
+
+`state` is `off`, `connecting`, `connected` or `failing`; `reason` (only when failing) is `unreachable` (no broker answers at that address and port), `loginRefused` (check user and password) or `settingsInvalid` (save the settings again). `connectedForSeconds` is set while connected, `lastUpSecondsAgo` when the link was up earlier since the last restart, and `broker` is `null` when the link is off or the settings are invalid. Like every endpoint it is unauthenticated and read-only; it shows the broker address and port, never the user or password.
+
+**The settings page:** `GET /ha/settings` shows a form, `POST /ha/settings` saves it:
+
+* **Broker address**: the IP address of the broker or a host name the router resolves. Names ending in `.local` are refused, because the lamp can't resolve them; use the IP address. An **empty address switches the HA link off**; port, user and password are kept, so switching it on again only needs the address.
+* **Port**: 1–65535, 1883 by default.
+* **User and password** for the broker; both may be empty (no login). The password is never shown: the field is always empty, and leaving it empty keeps the stored password. If you change the user, enter the new user's password too, or the save is refused.
+* Address and user take up to 63 characters, the password up to 127. A form that breaks a rule is refused with the reason, and nothing changes.
+* Saving without changes writes nothing and makes a failing link try again at once.
+
+The settings are stored in a flash sector of their own (with a checksum) and survive restarts and firmware updates. If that record is damaged, the lamp treats the settings as invalid; saving the form again replaces it.
+
+Verified on a lamp (2026-12-22, one lamp, firmware flashed over USB, HA with the Mosquitto add-on): discovery, switching from HA and the web, a power cut (reset held), a stale command, an unknown command, HA restart, broker stopped and started, wrong and right login, clearing and re-entering the address, an update check while connected. See `specs/003-home-assistant-integration/tasks.md` (T058–T062).
+
+Known limitations:
+
+* **The pages have no login**, like every endpoint of the lamp: anyone on the home network can read the broker address and user, the link state, and change the settings. They never show the password.
+* **The broker connection is unencrypted** (plain MQTT on the home network), so the broker password travels in the clear on the home network.
+* **Anyone with write access to the broker** can switch the lamp through its command topic.
+* **Wear limits:** a save that changes nothing writes nothing, at most one save every 10 s is accepted, and at most 20 writes per power-on; after that the page asks for a restart. They stop a web page or script on the network from wearing out the flash sector by saving in a loop. A save blocks the lamp for the flash write, tens of milliseconds.
+* **Update checks pause the lamp.** A normal update check takes 3–6 s; commands from HA wait and are applied after it, and the link stays up. A check that takes longer than about 15 s (GitHub not answering) may show the lamp unavailable in HA for a moment. During a firmware install the lamp shows unavailable, and commands sent then are lost.
+* **A broker that accepts connections but doesn't answer** (for example while it starts) can delay a web answer to up to about 1.6 s, once per retry.
+* **The switching times** (within 1 s) are measured on the lamp. Wi-Fi delays on the way to and from it come on top: on the reference network about 1–2 % of web requests take 1–3 s.
+

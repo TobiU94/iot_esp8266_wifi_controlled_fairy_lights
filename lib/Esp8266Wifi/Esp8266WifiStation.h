@@ -5,7 +5,8 @@
 // IWifiStation on the ESP8266 SDK: the lamp's saved home network
 // (specs/004-wifi-reconnect/contracts/core-boundaries.md).
 //
-// Verification: on-device, quickstart §2 and §5; unverified until then.
+// Verification: on-device, quickstart §2 and §5: passed 2026-12-16 and
+// 2026-12-21 (specs/004-wifi-reconnect/tasks.md T033, T036, T045).
 class Esp8266WifiStation : public IWifiStation
 {
 public:

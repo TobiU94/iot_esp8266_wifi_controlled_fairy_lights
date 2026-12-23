@@ -1,0 +1,55 @@
+#pragma once
+
+#include <WiFiClient.h>
+#include <PubSubClient.h>
+
+#include "HaLinkDependencies.h"
+#include "HaMessages.h"
+
+// IBrokerClient on PubSubClient 2.8 (specs/003-home-assistant-integration
+// contracts/core-boundaries.md, research R1-R4). It only carries out what
+// HaLink decides; it never retries, reconnects or logs by itself.
+//
+// Blocking bounds of one connect() (research R2): DNS and TCP connect are
+// bounded by the WiFiClient timeout (connectTimeoutMs, 300 ms), the wait
+// for the broker's reply by PubSubClient's socket timeout (replyTimeoutS,
+// 1 s). Worst case, a broker that accepts TCP but never answers: about
+// 1.6 s. poll() reads at most one arrived packet and doesn't wait.
+//
+// Verification: these bounds and the keepalive behavior come from reading
+// PubSubClient's source; they are checked on the lamp with quickstart §3,
+// §5, §6 step 1 and §7, and unverified until then.
+//
+// The password is passed to PubSubClient only; it is never logged.
+class Esp8266BrokerClient : public IBrokerClient
+{
+public:
+    Esp8266BrokerClient(std::uint32_t connectTimeoutMs, std::uint16_t replyTimeoutS);
+
+    // Sizes PubSubClient's buffer for the discovery config. False if the
+    // buffer couldn't be allocated; every connect() then fails.
+    bool begin();
+
+    ConnectResult connect(const BrokerSettings &settings, const ConnectOptions &options) override;
+    bool publish(const char *topic, const char *payload, bool retained) override;
+    bool subscribe(const char *topic) override;
+    void poll(IBrokerMessageHandler &handler) override;
+    bool isConnected() const override;
+    void disconnect() override;
+
+    // The largest packet: the config on its topic, plus the MQTT fixed
+    // header and the topic length field.
+    static constexpr std::size_t BUFFER_SIZE = HaMessages::CONFIG_BUFFER_SIZE + MQTT_MAX_HEADER_SIZE + 2
+                                               + sizeof(HaMessages::Topics::config);
+
+private:
+    WiFiClient _wifiClient;
+    mutable PubSubClient _mqtt; // connected() isn't const in PubSubClient
+    std::uint16_t _replyTimeoutS;
+    bool _ready = false;
+
+    // PubSubClient keeps a pointer to the host name, so it lives here.
+    char _address[BrokerSettings::ADDRESS_MAX + 1] = {};
+
+    IBrokerMessageHandler *_handler = nullptr; // set only during poll()
+};

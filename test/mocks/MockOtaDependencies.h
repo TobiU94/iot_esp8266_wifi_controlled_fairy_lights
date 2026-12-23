@@ -32,6 +32,14 @@ public:
     MOCK_METHOD(FirmwareInstallOutcome, install, (const char *firmwareUrl), (override));
 };
 
+// Contract fidelity: installStarting() returns at once. Used as StrictMock,
+// so a test that installs must expect it (specs/003 FR-016a).
+class MockInstallListener : public IInstallListener
+{
+public:
+    MOCK_METHOD(void, installStarting, (), (override));
+};
+
 // The real time as the updater sees it; a test sets `known` and
 // `epochSeconds` directly.
 class FakeWallClock : public IWallClock

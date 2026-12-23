@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-15
 
-**Status**: Draft
+**Status**: Released in v0.6.0 (PRs #70–#75, release PR #76; 2026-12-21)
 
 **Input**: User description: "picking up the topic we noted down as G1 in feature_backlog/repo_constitution_analysis: \"After a power cut the lamp must find its way back onto Wi-Fi on its own, even if the router comes up later; define what happens when the connection is lost and how long the setup portal stays open.\""
 

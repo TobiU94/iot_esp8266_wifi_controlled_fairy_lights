@@ -128,3 +128,25 @@ TEST_F(RelayControllerTest, ReportsCommandedStateAsLightState)
     relay.turnOff();
     EXPECT_FALSE(lights.lightsOn());
 }
+
+// Feature 003 (research R10): used as the Home Assistant link's ILightControl,
+// the relay switches the pin and reports the commanded state, like its own
+// turnOn() and turnOff().
+TEST_F(RelayControllerTest, SwitchesThroughLightControl)
+{
+    {
+        InSequence seq;
+        EXPECT_CALL(hal, pinMode(RELAY_PIN, IHal::PIN_OUTPUT));
+        EXPECT_CALL(hal, digitalWrite(RELAY_PIN, IHal::PIN_LOW)); // begin()
+        EXPECT_CALL(hal, digitalWrite(RELAY_PIN, IHal::PIN_HIGH));
+        EXPECT_CALL(hal, digitalWrite(RELAY_PIN, IHal::PIN_LOW));
+    }
+    ILightControl &control = relay;
+    const ILightState &lights = relay;
+
+    relay.begin();
+    control.turnOn();
+    EXPECT_TRUE(lights.lightsOn());
+    control.turnOff();
+    EXPECT_FALSE(lights.lightsOn());
+}

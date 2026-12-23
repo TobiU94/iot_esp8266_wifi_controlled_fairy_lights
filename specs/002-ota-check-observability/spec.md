@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Draft
+**Status**: Released in v0.5.0 (PRs #64–#67, release PR #68; 2026-12-15)
 
 **Input**: User description: "please pick up the broader, a little smarter setup of this whole thing we were thinking about in feature_backlog/ota_check_observability.md. Specify the feature in more detail. If you need my input to get it defined high-level ask."
 

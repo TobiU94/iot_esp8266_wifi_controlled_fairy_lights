@@ -366,9 +366,15 @@ PR 3, because they share one adapter per boundary. The phases follow the PR traj
 
 ## Phase 9: Release and close
 
-- [ ] T053 Per [quickstart.md](quickstart.md) §6, open the release PR `develop` → `main` with `#minor` in the title. The description records the on-device check of the candidate firmware, including quickstart §6 (a full update cycle after a power cycle with the router off: join, check, install the next test release), labeled as an OTA update (SC-008, Principle III). It states anything not run.
-- [ ] T054 After the owner merges (record in [tasks.md](tasks.md)): open a back-merge PR `main` → `develop`. Watch a lamp take the release by OTA: `/build/info` shows the new version, and, if PR 5 is in the release, `/wifi/status` answers. Record this in the back-merge PR.
-- [ ] T055 Tick the tasks in this file with the results. Report to the owner that finding G1 in `feature_backlog/repo_constitution_analysis_2026-12-12.md` can be closed; that file is untracked and the owner's, so edit it only if asked. Also report that this feature settles the constitution's open follow-up "relay state after power-up, reset, OTA reboot and loss of connectivity" (FR-010, FR-011), for the next constitution amendment.
+- [X] T053 Per [quickstart.md](quickstart.md) §6, open the release PR `develop` → `main` with `#minor` in the title. The description records the on-device check of the candidate firmware, including quickstart §6 (a full update cycle after a power cycle with the router off: join, check, install the next test release), labeled as an OTA update (SC-008, Principle III). It states anything not run.
+
+  Done: release PR #76, merged 2026-12-21 (merge commit `036d27a`). Quickstart §6 (2026-12-21, times UTC; OTA update by the candidate, which was flashed over USB): `develop` 47a0160 as release build `0.4.0`, flashed while the lamp was locked out by the FRITZ!Box MAC filter; power cycle (USB unplugged and plugged in) still locked out: `SetupOpened` at 31 s; let back in: `SetupClosed (SavedNetworkBack)` at 19:26:47, the check found `0.5.0`, installed it from GitHub, restart at 19:27:11; `/build/info` `0.5.0` / `bd0b0ca`, `lastCheck` `upToDate`.
+- [X] T054 After the owner merges (record in [tasks.md](tasks.md)): open a back-merge PR `main` → `develop`. Watch a lamp take the release by OTA: `/build/info` shows the new version, and, if PR 5 is in the release, `/wifi/status` answers. Record this in the back-merge PR.
+
+  Done (2026-12-21, times UTC): release run 50884987061 published `v0.6.0`; its checks printed `OK` (release version `0.6.0`, tag unused, image contains `0.6.0`, `version.txt` and tag match); the published `version.txt` is exactly `0.6.0\n`. The lamp on `v0.5.0`, restarted over USB with the lights off, checked at start (19:53:01), installed `v0.6.0` by OTA and restarted at 19:53:30; `v0.6.0` joined its saved network 3 s after its start (details kept across the update). `/build/info` `0.6.0` / `036d27a` / `2026-12-21T19:51:37` (the CI release build); `/wifi/status` answers (`firstJoinAfterSeconds: 3`, `losses: 0`, `startedBySelfRestart: false`); `/ota/status` `upToDate`, next check in 24 h. Back-merge PR: `feature/sync-main-into-develop-v0.6.0`.
+- [X] T055 Tick the tasks in this file with the results. Report to the owner that finding G1 in `feature_backlog/repo_constitution_analysis_2026-12-12.md` can be closed; that file is untracked and the owner's, so edit it only if asked. Also report that this feature settles the constitution's open follow-up "relay state after power-up, reset, OTA reboot and loss of connectivity" (FR-010, FR-011), for the next constitution amendment.
+
+  Done (2026-12-21): tasks ticked; both points reported to the owner in the back-merge PR.
 
 ---
 

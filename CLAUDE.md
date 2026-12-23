@@ -31,6 +31,7 @@ pio run -e nodemcuv2-release  # ESP8266 firmware build, as CI builds it
 actionlint                    # check GitHub Actions workflows (also runs as pre-push hook)
 OTA_CHECK_INTERVAL_MS=60000 pio run -e nodemcuv2-debug -t upload   # debug build needs this variable
 OTA_CHECK_INTERVAL_MS=300000 OTA_RETRY_BASE_MS=10000 pio run -e nodemcuv2-debug -t upload   # optional: first retry wait (default 60 s)
+PLATFORMIO_BUILD_FLAGS="-D WIFI_PORTAL_WINDOW_MS=60000 -D WIFI_SELF_RESTART_MS=300000" OTA_CHECK_INTERVAL_MS=300000 pio run -e nodemcuv2-debug -t upload   # optional: short Wi-Fi times for trial runs
 pio device monitor --baud 115200
 ```
 
@@ -45,20 +46,31 @@ tests (constitution Principle I):
 
 | Layer | Files | Rules |
 |---|---|---|
-| Contracts | `lib/Hal/IHal.h`, `lib/Hal/ILightState.h`, `lib/OtaUpdater/OtaDependencies.h` (`IVersionSource` returning `VersionFetch`, `IFirmwareInstaller`, `IClock`, `IWallClock`) | Plain C++, no Arduino headers |
-| Core logic | `lib/RelayController/`, `lib/OtaUpdater/` (with `UtcTime`), `lib/OtaStatusJson/` (the `/ota/status` body) | Depends only on contracts; `std::string`, not Arduino `String`; must compile with `-e native` |
-| Adapters | `lib/Hal/Esp8266Hal.h`, `lib/Esp8266Ota/` (`Esp8266VersionSource`, `Esp8266FirmwareInstaller`, `Esp8266Clock`, `Esp8266WallClock`), `lib/LightWebServer/` | ESP8266/Arduino code; never included by native tests |
+| Contracts | `lib/Hal/IHal.h`, `lib/Hal/ILightState.h`, `lib/Hal/IClock.h`, `lib/OtaUpdater/OtaDependencies.h` (`IVersionSource` returning `VersionFetch`, `IFirmwareInstaller`, `IWallClock`), `lib/WifiSupervisor/WifiDependencies.h` (`IWifiStation`, `ISetupPortal` returning `PortalResult`, `IRestartControl`), `lib/Hal/ILightControl.h`, `lib/Hal/IInstallListener.h` (told before each firmware install), `lib/BrokerSettings/BrokerSettingsDependencies.h` (`ISettingsStorage`), `lib/HaLink/HaLinkDependencies.h` (`IBrokerClient`, `IBrokerMessageHandler`) | Plain C++, no Arduino headers |
+| Core logic | `lib/RelayController/`, `lib/OtaUpdater/` (with `UtcTime`), `lib/OtaStatusJson/` (the `/ota/status` body), `lib/WifiSupervisor/` (Wi-Fi state machine: join, setup window, retries, self-restart), `lib/WifiStatusJson/` (the `/wifi/status` body), `lib/BrokerSettings/` (broker settings: validation, flash record codec, `BrokerSettingsService` with the save limits), `lib/HaSettingsPage/` (the `/ha/settings` form), `lib/HaLink/` (HA link state machine `HaLink`, MQTT topics and discovery config in `HaMessages`, `LampIdentity` from the MAC), `lib/HaStatusJson/` (the `/ha/status` body) | Depends only on contracts; `std::string`, not Arduino `String`; must compile with `-e native` |
+| Adapters | `lib/Hal/Esp8266Hal.h`, `lib/Esp8266Ota/` (`Esp8266VersionSource`, `Esp8266FirmwareInstaller`, `Esp8266Clock`, `Esp8266WallClock`), `lib/Esp8266Wifi/` (`Esp8266WifiStation`, `Esp8266SetupPortal` on WiFiManager, `Esp8266RestartControl`), `lib/Esp8266Ha/` (`Esp8266SettingsStorage` on EEPROM, `Esp8266BrokerClient` on PubSubClient), `lib/LightWebServer/` | ESP8266/Arduino code; never included by native tests |
 | Composition | `src/main.cpp` | Constructs the adapters and injects them by reference |
-| Config | `include/ota_config.h` (update URLs, check interval), `include/BuildInfo.h` (version macros) | |
-| Tests | `test/test_*/`, shared `main()` in `test/gtest_main.cpp`, doubles in `test/mocks/` | GoogleTest/GoogleMock, C++17 like the firmware; no `main()` in suites; contract mocks used as `StrictMock`, which must honor the contracts |
+| Config | `include/ota_config.h` (update URLs, check interval), `include/wifi_config.h` (Wi-Fi times, each overridable with `-D WIFI_<NAME>`), `include/ha_config.h` (HA link times, each overridable with `-D HA_<NAME>`), `include/BuildInfo.h` (version macros) | |
+| Tests | `test/test_*/`, shared `main()` in `test/gtest_main.cpp`, doubles in `test/mocks/` (`HalFakes.h` with `FakeClock` and `FakeLightState`; the contract mocks in `MockHal.h`, `MockOtaDependencies.h`, `MockWifiDependencies.h`, `MockBrokerSettingsDependencies.h`, `MockHaDependencies.h`) | GoogleTest/GoogleMock, C++17 like the firmware; no `main()` in suites; contract mocks used as `StrictMock`, which must honor the contracts |
 
 - **HTTP endpoints:** they're listed in `LightWebServer.h`. They are
-  unauthenticated and can switch the relay or trigger an OTA check.
+  unauthenticated and can switch the relay, trigger an OTA check or change
+  the broker settings.
 - **Relay state:** it is the *commanded* state (there is no feedback). Never
   present it as measured.
 - **Wi-Fi credentials:** they live in the device's flash, set through the
   WiFiManager portal (`FairyLight-Setup`). Never commit them or any other
   secret.
+- **Wi-Fi behavior:** `WifiSupervisor` decides when to join, open or close
+  the setup network, and restart (spec 004); `loop()` calls its `tick()`, and
+  `src/main.cpp` logs its events. HTTP, mDNS and update checks start only after
+  the first join of a boot. The adapters never decide.
+- **Home Assistant link:** `HaLink` decides when to connect, announce,
+  report and retry (spec 003); `loop()` ticks it after the web server and
+  before the update check, `src/main.cpp` logs its events, and `OtaUpdater`
+  tells it before each install. It switches the relay only on an HA command.
+  The broker password lives in flash (`/ha/settings`); never log, commit or
+  show it.
 - **`loop()` must not block:** HTTP, mDNS and Wi-Fi share it. Use `IClock`
   with overflow-safe interval arithmetic, not `delay()`.
 
@@ -76,6 +88,10 @@ Follow the surrounding code:
   `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks`
   → `/speckit-analyze` → `/speckit-implement`. Use `/speckit-assess-*` to
   assess an idea first, and `/speckit-bug-*` for bugs.
+- **Wrap-up.** When a feature or bug fix is merged (and, for firmware,
+  released and back-merged), the owner runs `/feature-wrapup <NNN>`. It reports
+  stale tasks, statuses, comments and docs, fixes them in one docs PR after
+  approval, and removes the feature's merged branches.
 - **Test-first.** The Bug Triage skills add tests together with the fix, but
   Principle VI still requires a native test that fails because of the bug
   *first*.
