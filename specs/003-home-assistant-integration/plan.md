@@ -328,4 +328,4 @@ All open items are closed; the spec's Clarifications record them.
 
 Remaining note: `HOME_ASSISTANT_MQTT_INTEGRATION.md` (untracked, the owner's) still describes
 WiFiManager fields for the settings and a `switch`. The spec and this plan supersede it; update
-or retire it only on request.
+or retire it only on request. *Outcome (2026-12-23):* the owner deleted it after the release.
