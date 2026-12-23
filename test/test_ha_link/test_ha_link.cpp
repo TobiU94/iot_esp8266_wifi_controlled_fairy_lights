@@ -925,3 +925,61 @@ TEST_F(HaLinkTest, RelayIsNotSwitchedBySettingsChanges)
     EXPECT_CALL(lightControl, turnOff());
     EXPECT_EQ(tickWithMessage(COMMAND_TOPIC, "OFF").type, LinkEventType::Command);
 }
+
+// --- User Story 3, part B: install notice (FR-016a, research R11) ---
+
+TEST_F(HaLinkTest, InstallNoticeSaysOfflineAndDisconnectsAtOnce)
+{
+    startConnected();
+    {
+        InSequence sequence;
+        EXPECT_CALL(client, publish(StrEq(AVAILABILITY_TOPIC), StrEq("offline"), true)).WillOnce(Return(true));
+        EXPECT_CALL(client, disconnect());
+    }
+    IInstallListener &listener = link;
+
+    listener.installStarting(); // inside the call: the install blocks right after it
+
+    ::testing::Mock::VerifyAndClearExpectations(&client);
+    EXPECT_EQ(link.status().state, LinkPhase::Connecting);
+}
+
+TEST_F(HaLinkTest, AfterAFailedInstallTheLinkReconnects)
+{
+    startConnected();
+    EXPECT_CALL(client, publish(StrEq(AVAILABILITY_TOPIC), StrEq("offline"), true)).WillOnce(Return(true));
+    EXPECT_CALL(client, disconnect());
+    link.installStarting();
+    advance(30000); // the install ran and failed; the lamp is still running
+
+    const LinkEvent held = link.tick(joined());
+
+    EXPECT_EQ(held.type, LinkEventType::Connecting);
+    EXPECT_EQ(held.cause, ConnectingCause::Install);
+    expectConnectSequence();
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::Connected); // at once, no backoff
+}
+
+TEST_F(HaLinkTest, InstallNoticeWhileNotConnectedDoesNothing)
+{
+    // Off
+    loadErased();
+    link.begin();
+    link.installStarting();
+    EXPECT_EQ(link.tick(joined()).type, LinkEventType::None);
+
+    // Connecting (no Wi-Fi yet) and Failing: no client call, no event.
+    StrictMock<MockBrokerClient> otherClient;
+    HaLink connecting{otherClient, settings, lightControl, lights, clock, identity, VERSION, TIMES};
+    loadSettings(dummySettings());
+    connecting.begin();
+    connecting.tick(notJoined());
+    connecting.installStarting();
+    EXPECT_EQ(connecting.tick(notJoined()).type, LinkEventType::None);
+
+    EXPECT_CALL(otherClient, connect(_, _)).WillOnce(Return(ConnectResult::Unreachable));
+    ASSERT_EQ(connecting.tick(joined()).type, LinkEventType::Failing);
+    connecting.installStarting();
+    EXPECT_EQ(connecting.tick(joined()).type, LinkEventType::None);
+    EXPECT_EQ(connecting.status().state, LinkPhase::Failing);
+}

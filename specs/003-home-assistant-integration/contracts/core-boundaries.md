@@ -21,7 +21,7 @@ Unchanged. The link reads the commanded state through `ILightState` (research R9
 `RelayController` implements it with its existing methods (research R10). Only the link gets
 it; `OtaUpdater` and `WifiSupervisor` keep read-only `ILightState`.
 
-## IInstallListener (new, `lib/OtaUpdater/IInstallListener.h`; FR-016a)
+## IInstallListener (new, `lib/Hal/IInstallListener.h`; FR-016a)
 
 | Operation | Semantics |
 |---|---|

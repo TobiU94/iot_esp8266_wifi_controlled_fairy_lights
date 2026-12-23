@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "IClock.h" // moved to lib/Hal, shared with the Wi-Fi supervisor
+#include "IInstallListener.h" // in lib/Hal, shared with the HA link
 
 // Result of one lookup of the published version (version.txt).
 struct VersionFetch
