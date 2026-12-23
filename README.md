@@ -166,6 +166,21 @@ The lamp can be controlled from Home Assistant (HA) over MQTT (spec 003, `specs/
 * **Switching the link off:** clear the broker address. The lamp shows unavailable in HA and stays there with its name, room and automations; delete the device in HA if you no longer want it.
 * The serial log shows each change of the link (`[ha <ms>] Connecting (…)`, `Connected to …`, `Failing (…)`, `Off`), each command and report, and each settings change, never a payload or the password. `/on` and `/off` are logged as `[light <ms>] …`.
 
+**Checking the link:** `GET /ha/status` says whether the link works and, if not, why:
+
+```json
+{
+  "state": "failing",
+  "reason": "loginRefused",
+  "failuresInARow": 3,
+  "connectedForSeconds": null,
+  "lastUpSecondsAgo": 912,
+  "broker": { "address": "192.168.178.20", "port": 1883 }
+}
+```
+
+`state` is `off`, `connecting`, `connected` or `failing`; `reason` (only when failing) is `unreachable` (no broker answers at that address and port), `loginRefused` (check user and password) or `settingsInvalid` (save the settings again). `connectedForSeconds` is set while connected, `lastUpSecondsAgo` when the link was up earlier since the last restart, and `broker` is `null` when the link is off or the settings are invalid. Like every endpoint it is unauthenticated and read-only; it shows the broker address and port, never the user or password.
+
 **The settings page:** `GET /ha/settings` shows a form, `POST /ha/settings` saves it:
 
 * **Broker address**: the IP address of the broker or a host name the router resolves. Names ending in `.local` are refused, because the lamp can't resolve them; use the IP address. An **empty address switches the HA link off**; port, user and password are kept, so switching it on again only needs the address.
@@ -180,7 +195,7 @@ Verified on a lamp (2026-12-22, one lamp, firmware flashed over USB, HA with the
 
 Known limitations:
 
-* **The page has no login**, like every endpoint of the lamp: anyone on the home network can read the address and user, and change the settings. It never shows the password.
+* **The pages have no login**, like every endpoint of the lamp: anyone on the home network can read the broker address and user, the link state, and change the settings. They never show the password.
 * **The broker connection is unencrypted** (plain MQTT on the home network), so the broker password travels in the clear on the home network.
 * **Anyone with write access to the broker** can switch the lamp through its command topic.
 * **Wear limits:** a save that changes nothing writes nothing, at most one save every 10 s is accepted, and at most 20 writes per power-on; after that the page asks for a restart. They stop a web page or script on the network from wearing out the flash sector by saving in a loop. A save blocks the lamp for the flash write, tens of milliseconds.

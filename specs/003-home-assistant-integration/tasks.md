@@ -598,10 +598,10 @@ Mosquitto add-on at 192.168.178.44; serial log and a broker recording with a sep
 
 ### Tests (write first; they must fail)
 
-- [ ] T065 [US5] Declare `formatHaStatusJson(const LinkStatus&, char*, std::size_t)` and
+- [X] T065 [US5] Declare `formatHaStatusJson(const LinkStatus&, char*, std::size_t)` and
   `HaStatusJson::BUFFER_SIZE` in the new `lib/HaStatusJson/HaStatusJson.h` with a stub, following
   `lib/WifiStatusJson/WifiStatusJson.h`.
-- [ ] T066 [US5] Write `test/test_ha_status_json/test_ha_status_json.cpp` (contracts/ha-http.md
+- [X] T066 [US5] Write `test/test_ha_status_json/test_ha_status_json.cpp` (contracts/ha-http.md
   `GET /ha/status`): the exact body for each state; `LinkStatus.reason`,
   `LinkStatus.connectedForSeconds`, `LinkStatus.lastUpSecondsAgo` and `LinkStatus.broker` as
   `null` where the data model says; JSON escaping in the address; the longest reply (63-char
@@ -610,17 +610,24 @@ Mosquitto add-on at 192.168.178.44; serial log and a broker recording with a sep
 
 ### Implementation
 
-- [ ] T067 [US5] Implement `lib/HaStatusJson/HaStatusJson.cpp` until T066 passes, writing
+- [X] T067 [US5] Implement `lib/HaStatusJson/HaStatusJson.cpp` until T066 passes, writing
   data-model.md `LinkStatus.state`, `LinkStatus.reason`, `LinkStatus.failuresInARow`,
   `LinkStatus.connectedForSeconds`, `LinkStatus.lastUpSecondsAgo` and `LinkStatus.broker`.
-- [ ] T068 [US5] In `lib/LightWebServer/LightWebServer.h/.cpp`: `GET /ha/status` (GET only) →
+- [X] T068 [US5] In `lib/LightWebServer/LightWebServer.h/.cpp`: `GET /ha/status` (GET only) →
   `formatHaStatusJson` into a `static` buffer, 500 if it doesn't fit; help text line
   (contracts/ha-http.md `GET /`).
-- [ ] T069 [US5] README endpoint list: `/ha/settings` and `/ha/status`, with what each exposes
+- [X] T069 [US5] README endpoint list: `/ha/settings` and `/ha/status`, with what each exposes
   and that they are unauthenticated (Principle IV). CLAUDE.md: the new contracts, core modules,
   formatters, adapters and mocks in the architecture table.
-- [ ] T070 [US5] PR 6 evidence: native tests, builds with sizes, board upload, on-device quickstart §2
+- [X] T070 [US5] PR 6 evidence: native tests, builds with sizes, board upload, on-device quickstart §2
   step 2, §6 step 5 (each state), §8 (no secret in the reply). Open the PR and report it.
+  Done 2026-12-22: 416 native tests (406 + 10 formatter tests, seen failing against a stub);
+  release flash 520,577 B, RAM 41,516 B. On the lamp: `connected` (with broker and time),
+  `failing`/`unreachable` (silent host; failures and `lastUpSecondsAgo` set), `off` (`broker`
+  null), `connected` again; `POST /ha/status` 404; help line present; no user or password in the
+  reply. Not produced on the lamp: `loginRefused` (would overwrite the owner's stored password),
+  `settingsInvalid` (needs a damaged record), `connecting` (lasts milliseconds); all three
+  pinned by the native tests.
 
 ---
 
