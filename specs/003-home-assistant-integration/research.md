@@ -69,6 +69,11 @@ lists it as a known limitation.
 for a Wi-Fi hiccup. A connect that times out in a longer hiccup (SC-007: 1–2 % of requests
 take 1–3 s) fails that attempt only, and the next one follows after 5 s.
 
+**Outcome (2026-12-23):** on a lamp, an attempt against an address where no host answers
+blocked 303 ms (tasks.md T062), and one against a port that refuses at most 66 ms
+(T071, temporary probe). The 1.6 s case (a broker that accepts but never answers) was not
+produced; it stays a source reading.
+
 ## R3: Keepalive: surviving a 15 s block, and 60 s to "unavailable" (FR-011, FR-013a)
 
 **Finding** (source, `PubSubClient::loop()`): when nothing has been sent or received for the
@@ -93,6 +98,10 @@ on-device checks produce only normal update checks (3–6 s). **Owner decision (
 it ships as unverified, and the PR says so. If HA ever shows short unexplained "unavailable"
 blips, the keepalive is the first thing to check.
 
+**Outcome (2026-12-23):** an update check of 3.2 s while connected kept the link, and a
+command sent during it was applied right after (T062); the broker published `offline` 46 s
+after the lamp was held in reset (T061). The 15 s case is still unverified.
+
 ## R4: Commands sent while the lamp was away (FR-009)
 
 **Finding**: PubSubClient's message callback gets topic and payload but **not the retain
@@ -110,6 +119,9 @@ flag**, so the lamp can't tell a retained command from a new one.
 
 **Consequence**: the lamp's broker login needs write access to its command topic (true for
 an HA user on the Mosquitto add-on; noted in the README).
+
+**Outcome (2026-12-22):** confirmed on a lamp: a retained `ON` left while the lamp was held in
+reset was deleted on connect and not applied; the lights stayed off (T059).
 
 ## R5: How the lamp appears in HA (FR-001, FR-003, FR-007, Q3)
 
@@ -179,6 +191,9 @@ format version, the four fields with fixed maximum lengths (data model), and a C
   storage technology for one record.
 - *WiFiManager custom parameters* (planning note): rejected by the spec (FR-019, the setup
   page stays unchanged).
+
+**Outcome (2026-12-23):** the settings survived RTS resets, USB re-flashes and two OTA updates
+(to `v0.6.0`, then `v0.7.0`), and the lamp reconnected with them each time (T023, T071, T072).
 
 ## R8: The settings page (FR-019, FR-020)
 

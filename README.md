@@ -191,7 +191,7 @@ The lamp can be controlled from Home Assistant (HA) over MQTT (spec 003, `specs/
 
 The settings are stored in a flash sector of their own (with a checksum) and survive restarts and firmware updates. If that record is damaged, the lamp treats the settings as invalid; saving the form again replaces it.
 
-Verified on a lamp (2026-12-22, one lamp, firmware flashed over USB, HA with the Mosquitto add-on): discovery, switching from HA and the web, a power cut (reset held), a stale command, an unknown command, HA restart, broker stopped and started, wrong and right login, clearing and re-entering the address, an update check while connected. See `specs/003-home-assistant-integration/tasks.md` (T058–T062).
+Verified on a lamp (2026-12-22, one lamp, firmware flashed over USB, HA with the Mosquitto add-on): discovery, switching from HA and the web, a power cut (reset held), a stale command, an unknown command, HA restart, broker stopped and started, wrong and right login, clearing and re-entering the address, an update check while connected. On 2026-12-23, with the release candidate: one hour with the broker's port refusing (standing in for a stopped broker), and an OTA install with the link active (HA shows the lamp unavailable when it starts). After the release, a lamp updated by OTA to `v0.7.0` came back in HA as the same device with its settings kept. See `specs/003-home-assistant-integration/tasks.md` (T058–T062, T071, T072). Not verified: a Wi-Fi loss while connected (native tests only), a second broker, a real power cut (the chip was held in reset instead), a broker that accepts connections but doesn't answer, and an update check that blocks for 15 s or more.
 
 Known limitations:
 
@@ -201,5 +201,5 @@ Known limitations:
 * **Wear limits:** a save that changes nothing writes nothing, at most one save every 10 s is accepted, and at most 20 writes per power-on; after that the page asks for a restart. They stop a web page or script on the network from wearing out the flash sector by saving in a loop. A save blocks the lamp for the flash write, tens of milliseconds.
 * **Update checks pause the lamp.** A normal update check takes 3–6 s; commands from HA wait and are applied after it, and the link stays up. A check that takes longer than about 15 s (GitHub not answering) may show the lamp unavailable in HA for a moment. During a firmware install the lamp shows unavailable, and commands sent then are lost.
 * **A broker that accepts connections but doesn't answer** (for example while it starts) can delay a web answer to up to about 1.6 s, once per retry.
-* **The switching times** (within 1 s) are measured on the lamp. Wi-Fi delays on the way to and from it come on top: on the reference network about 1–2 % of web requests take 1–3 s.
+* **The switching times** (within 1 s) are measured on the lamp. Network delays on the way to and from it come on top, and they vary: on the reference network about 1–2 % of web requests took 1–3 s in December 2026, but on 2026-12-23 over a third took 1–8 s while the lamp itself never paused for more than 3 ms.
 
