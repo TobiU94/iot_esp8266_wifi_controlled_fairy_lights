@@ -612,11 +612,28 @@ gate.
 **Independent Test**: quickstart §4 and §5 on the owner's lamp, with `develop` after PR 3, in
 that order.
 
-- [ ] T041 [US4] With the owner, run [quickstart.md](quickstart.md) §4 with the release
+- [X] T041 [US4] With the owner, run [quickstart.md](quickstart.md) §4 with the release
   candidate (`develop` after PR 3, release build, no debug lines, `FIRMWARE_VERSION=0.7.0`).
   Home Assistant shows the same light (name, device, manufacturer, model) with no duplicate,
   switches it on and off, and the log has no "discovery config not sent" line (SC-006).
   Record it in this file, labeled as an on-device check.
+
+  **Result (on-device check, 2026-12-27, 18:20–18:27 UTC, 19:20–19:27 German time):**
+  - Board: lamp ESP-7AD611 (MAC bc:dd:c2:7a:d6:11), on `/dev/ttyUSB1` through usbipd. A
+    second CH340 board on the same PC (an Arduino Uno of another project, `ttyUSB0`) was told
+    apart by its output (9600 baud fan-controller log) and not used.
+  - Board upload: `develop` at `d3f695f`, `FIRMWARE_VERSION=0.7.0 pio run -e nodemcuv2-release
+    -t upload --upload-port /dev/ttyUSB1`; flash 529,757 B, hash verified. `/build/info` shows
+    `0.7.0`.
+  - The lamp joined and connected to the broker (192.168.178.44:1883). `/ota/status`,
+    `/wifi/status` and `/ha/status` parse as JSON and have `\r\n` line endings.
+  - The owner restarted Home Assistant: the serial log shows `HA restarted: announced again`
+    (18:25:09 UTC) and no "discovery config not sent" line. Same device, no duplicate (owner).
+  - Switching from HA works (owner): the log shows `command -> on/off` and `state reported:
+    ON/OFF` for two on/off pairs (18:26:49–18:26:59 UTC).
+  - Observation, not caused by this feature: one `version.txt` fetch from `/ota/status` failed
+    with `HTTP 302` (18:23:10 UTC); the automatic check before it (18:22:07, `upToDate`) and
+    the next fetch (18:27:26, ok) succeeded. The update code is unchanged by feature 005.
 - [ ] T042 [US4] With the owner, run quickstart §5 on the lamp, with the same `develop`:
   1. Internet blocked for the lamp in the FRITZ!Box, LAN still working.
   2. Measurement build flashed by USB:
