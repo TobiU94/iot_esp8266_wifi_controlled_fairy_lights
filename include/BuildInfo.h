@@ -1,19 +1,29 @@
 #pragma once
 
-// Fallback macros if not injected by the build system / IDE
-#ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "0.0.0-dev"
-#endif
-
 // True if `text` has no character below 0x20 (a control character). The running
 // version reaches JSON in /ota/status and in the Home Assistant discovery config.
 // ArduinoJson escapes only some control characters and writes the others raw, so
 // the version must have none (specs/005-arduinojson-formatters research R6).
 constexpr bool hasNoControlCharacters(const char *text)
 {
-    (void)text;
+    for (; *text != '\0'; ++text)
+    {
+        if (static_cast<unsigned char>(*text) < 0x20)
+        {
+            return false;
+        }
+    }
     return true;
 }
+
+// Fallback macros if not injected by the build system / IDE
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION "0.0.0-dev"
+#endif
+
+static_assert(hasNoControlCharacters(FIRMWARE_VERSION),
+              "FIRMWARE_VERSION must not contain control characters: it is written into "
+              "JSON (specs/005-arduinojson-formatters research R6)");
 
 #ifndef GIT_COMMIT_HASH
 #define GIT_COMMIT_HASH "SoMe__RaNdOm__HaSh"
