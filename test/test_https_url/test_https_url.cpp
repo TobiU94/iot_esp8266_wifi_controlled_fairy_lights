@@ -8,50 +8,64 @@
 
 TEST(HttpsUrlTest, SplitsAUrl)
 {
+    const std::string url = "https://github.com/owner/repo/releases/latest/download/version.txt";
     HttpsUrl parts;
-    ASSERT_TRUE(parseHttpsUrl("https://github.com/owner/repo/releases/latest/download/version.txt", parts));
+    ASSERT_TRUE(parseHttpsUrl(url, parts));
 
     EXPECT_EQ(parts.host, "github.com");
     EXPECT_EQ(parts.port, 443);
-    EXPECT_EQ(parts.target, "/owner/repo/releases/latest/download/version.txt");
+    EXPECT_EQ(requestTarget(url, parts), "/owner/repo/releases/latest/download/version.txt");
+    EXPECT_FALSE(parts.targetNeedsSlash);
+    EXPECT_EQ(url.compare(parts.targetBegin, parts.targetLength, "/owner/repo/releases/latest/download/version.txt"),
+              0); // in place, not copied
 }
 
 TEST(HttpsUrlTest, KeepsTheQuery)
 {
+    const std::string url = "https://host.example/a/b?sp=r&sig=x%2By";
     HttpsUrl parts;
-    ASSERT_TRUE(parseHttpsUrl("https://host.example/a/b?sp=r&sig=x%2By", parts));
+    ASSERT_TRUE(parseHttpsUrl(url, parts));
 
     EXPECT_EQ(parts.host, "host.example");
-    EXPECT_EQ(parts.target, "/a/b?sp=r&sig=x%2By");
+    EXPECT_EQ(requestTarget(url, parts), "/a/b?sp=r&sig=x%2By");
 }
 
 TEST(HttpsUrlTest, DropsTheFragment)
 {
+    const std::string url = "https://host.example/a?q=1#part";
     HttpsUrl parts;
-    ASSERT_TRUE(parseHttpsUrl("https://host.example/a?q=1#part", parts));
+    ASSERT_TRUE(parseHttpsUrl(url, parts));
 
-    EXPECT_EQ(parts.target, "/a?q=1");
+    EXPECT_EQ(requestTarget(url, parts), "/a?q=1");
 }
 
 TEST(HttpsUrlTest, MissingPathBecomesSlash)
 {
+    const std::string bare = "https://host.example";
     HttpsUrl parts;
-    ASSERT_TRUE(parseHttpsUrl("https://host.example", parts));
-    EXPECT_EQ(parts.target, "/");
+    ASSERT_TRUE(parseHttpsUrl(bare, parts));
+    EXPECT_TRUE(parts.targetNeedsSlash);
+    EXPECT_EQ(requestTarget(bare, parts), "/");
 
-    ASSERT_TRUE(parseHttpsUrl("https://host.example?q=1", parts));
+    const std::string query = "https://host.example?q=1";
+    ASSERT_TRUE(parseHttpsUrl(query, parts));
     EXPECT_EQ(parts.host, "host.example");
-    EXPECT_EQ(parts.target, "/?q=1");
+    EXPECT_EQ(requestTarget(query, parts), "/?q=1");
+
+    const std::string fragment = "https://host.example#top";
+    ASSERT_TRUE(parseHttpsUrl(fragment, parts));
+    EXPECT_EQ(requestTarget(fragment, parts), "/");
 }
 
 TEST(HttpsUrlTest, ReadsAnExplicitPort)
 {
+    const std::string url = "https://host.example:8443/a";
     HttpsUrl parts;
-    ASSERT_TRUE(parseHttpsUrl("https://host.example:8443/a", parts));
+    ASSERT_TRUE(parseHttpsUrl(url, parts));
 
     EXPECT_EQ(parts.host, "host.example");
     EXPECT_EQ(parts.port, 8443);
-    EXPECT_EQ(parts.target, "/a");
+    EXPECT_EQ(requestTarget(url, parts), "/a");
 }
 
 TEST(HttpsUrlTest, SchemeIsCaseInsensitive)

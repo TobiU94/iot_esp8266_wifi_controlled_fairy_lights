@@ -101,16 +101,26 @@ bool parseHttpsUrl(const std::string &url, HttpsUrl &parts)
         return false;
     }
 
-    std::string target = authorityEnd == std::string::npos ? std::string() : rest.substr(authorityEnd);
-    target = target.substr(0, target.find('#'));
-    if (target.empty() || target[0] != '/')
+    if (authorityEnd != std::string::npos)
     {
-        target = "/" + target;
+        const std::size_t begin = SCHEME_LENGTH + authorityEnd;
+        const std::size_t fragment = url.find('#', begin);
+        result.targetBegin = begin;
+        result.targetLength = (fragment == std::string::npos ? url.size() : fragment) - begin;
     }
-    result.target = target;
+    else
+    {
+        result.targetBegin = url.size();
+    }
+    result.targetNeedsSlash = result.targetLength == 0 || url[result.targetBegin] != '/';
 
     parts = result;
     return true;
+}
+
+std::string requestTarget(const std::string &url, const HttpsUrl &parts)
+{
+    return (parts.targetNeedsSlash ? "/" : "") + url.substr(parts.targetBegin, parts.targetLength);
 }
 
 bool resolveLocation(const std::string &requestedUrl, const std::string &location, std::string &resolved)

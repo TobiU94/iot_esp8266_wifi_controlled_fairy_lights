@@ -1,5 +1,6 @@
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -10,11 +11,33 @@
 
 namespace
 {
-    ResponseHeadParser parse(const std::string &head)
+    // The Location capacity the lamp's adapter uses.
+    constexpr std::size_t CAPACITY = 1536;
+
+    // A parser with its own Location buffer (the parser itself allocates
+    // nothing; the caller provides the room).
+    struct Parsed
     {
+        explicit Parsed(std::size_t capacity = CAPACITY) : buffer(capacity), parser(buffer.data(), buffer.size())
+        {
+        }
+        Parsed(const Parsed &) = delete;
+        Parsed &operator=(const Parsed &) = delete;
+
+        void feed(const std::string &text)
+        {
+            parser.feed(text.data(), text.size());
+        }
+
+        std::vector<char> buffer;
         ResponseHeadParser parser;
-        parser.feed(head.data(), head.size());
-        return parser;
+    };
+
+    std::string locationOf(const std::string &head)
+    {
+        Parsed parsed;
+        parsed.feed(head);
+        return parsed.parser.location();
     }
 
     // A header line as long as GitHub's Content-Security-Policy on
@@ -31,7 +54,9 @@ namespace
 
 TEST(ResponseHeadParserTest, ReadsTheStatusCode)
 {
-    const ResponseHeadParser parser = parse("HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n");
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_TRUE(parser.isComplete());
     EXPECT_FALSE(parser.failed());
@@ -41,8 +66,9 @@ TEST(ResponseHeadParserTest, ReadsTheStatusCode)
 
 TEST(ResponseHeadParserTest, KeepsTheLocationOfARedirect)
 {
-    const ResponseHeadParser parser =
-        parse("HTTP/1.1 302 Found\r\nLocation: " + SIGNED_URL + "\r\nContent-Length: 0\r\n\r\n");
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 302 Found\r\nLocation: " + SIGNED_URL + "\r\nContent-Length: 0\r\n\r\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_TRUE(parser.isComplete());
     EXPECT_EQ(parser.statusCode(), 302);
@@ -54,8 +80,9 @@ TEST(ResponseHeadParserTest, KeepsTheLocationOfARedirect)
 // Location. It must be skipped, not stored, and the Location still read.
 TEST(ResponseHeadParserTest, SkipsGithubsLongHeaderAndStillReadsTheLocation)
 {
-    const ResponseHeadParser parser =
-        parse("HTTP/1.1 302 Found\r\n" + longHeader(4203 - 25) + "location: " + SIGNED_URL + "\r\n\r\n");
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 302 Found\r\n" + longHeader(4203 - 25) + "location: " + SIGNED_URL + "\r\n\r\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_TRUE(parser.isComplete());
     EXPECT_EQ(parser.statusCode(), 302);
@@ -65,8 +92,9 @@ TEST(ResponseHeadParserTest, SkipsGithubsLongHeaderAndStillReadsTheLocation)
 
 TEST(ResponseHeadParserTest, SkipsAHeaderOfAnyLength)
 {
-    const ResponseHeadParser parser =
-        parse("HTTP/1.1 302 Found\r\n" + longHeader(100000) + "Location: " + SIGNED_URL + "\r\n\r\n");
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 302 Found\r\n" + longHeader(100000) + "Location: " + SIGNED_URL + "\r\n\r\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_TRUE(parser.isComplete());
     EXPECT_EQ(parser.location(), SIGNED_URL);
@@ -74,18 +102,20 @@ TEST(ResponseHeadParserTest, SkipsAHeaderOfAnyLength)
 
 TEST(ResponseHeadParserTest, HeaderNameIsCaseInsensitive)
 {
-    EXPECT_EQ(parse("HTTP/1.1 302 Found\r\nLOCATION: /a\r\n\r\n").location(), "/a");
-    EXPECT_EQ(parse("HTTP/1.1 302 Found\r\nlocation: /b\r\n\r\n").location(), "/b");
-    EXPECT_EQ(parse("HTTP/1.1 302 Found\r\nLoCaTiOn: /c\r\n\r\n").location(), "/c");
+    EXPECT_EQ(locationOf("HTTP/1.1 302 Found\r\nLOCATION: /a\r\n\r\n"), "/a");
+    EXPECT_EQ(locationOf("HTTP/1.1 302 Found\r\nlocation: /b\r\n\r\n"), "/b");
+    EXPECT_EQ(locationOf("HTTP/1.1 302 Found\r\nLoCaTiOn: /c\r\n\r\n"), "/c");
 }
 
 TEST(ResponseHeadParserTest, SimilarHeaderNamesAreNotTheLocation)
 {
-    const ResponseHeadParser parser = parse("HTTP/1.1 302 Found\r\n"
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 302 Found\r\n"
                                             "Content-Location: /x\r\n"
                                             "Locations: /y\r\n"
                                             "Locatio: /z\r\n"
                                             "\r\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_TRUE(parser.isComplete());
     EXPECT_FALSE(parser.hasLocation());
@@ -94,20 +124,24 @@ TEST(ResponseHeadParserTest, SimilarHeaderNamesAreNotTheLocation)
 
 TEST(ResponseHeadParserTest, TrimsSpacesAroundTheLocation)
 {
-    EXPECT_EQ(parse("HTTP/1.1 302 Found\r\nLocation:   \t/path \t\r\n\r\n").location(), "/path");
-    EXPECT_EQ(parse("HTTP/1.1 302 Found\r\nLocation:/path\r\n\r\n").location(), "/path");
+    EXPECT_EQ(locationOf("HTTP/1.1 302 Found\r\nLocation:   \t/path \t\r\n\r\n"), "/path");
+    EXPECT_EQ(locationOf("HTTP/1.1 302 Found\r\nLocation:/path\r\n\r\n"), "/path");
 }
 
 TEST(ResponseHeadParserTest, KeepsOnlyTheFirstLocation)
 {
-    const ResponseHeadParser parser = parse("HTTP/1.1 302 Found\r\nLocation: /first\r\nLocation: /second\r\n\r\n");
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 302 Found\r\nLocation: /first\r\nLocation: /second\r\n\r\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_EQ(parser.location(), "/first");
 }
 
 TEST(ResponseHeadParserTest, AcceptsBareLineFeeds)
 {
-    const ResponseHeadParser parser = parse("HTTP/1.1 301 Moved\nLocation: /a\n\n");
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 301 Moved\nLocation: /a\n\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_TRUE(parser.isComplete());
     EXPECT_EQ(parser.statusCode(), 301);
@@ -116,7 +150,9 @@ TEST(ResponseHeadParserTest, AcceptsBareLineFeeds)
 
 TEST(ResponseHeadParserTest, StatusLineWithoutReasonPhrase)
 {
-    const ResponseHeadParser parser = parse("HTTP/1.1 302\r\nLocation: /a\r\n\r\n");
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 302\r\nLocation: /a\r\n\r\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_TRUE(parser.isComplete());
     EXPECT_EQ(parser.statusCode(), 302);
@@ -124,7 +160,9 @@ TEST(ResponseHeadParserTest, StatusLineWithoutReasonPhrase)
 
 TEST(ResponseHeadParserTest, IsNotCompleteBeforeTheEmptyLine)
 {
-    const ResponseHeadParser parser = parse("HTTP/1.1 302 Found\r\nLocation: /a\r\n");
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 302 Found\r\nLocation: /a\r\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_FALSE(parser.isComplete());
     EXPECT_FALSE(parser.failed());
@@ -134,7 +172,8 @@ TEST(ResponseHeadParserTest, IsNotCompleteBeforeTheEmptyLine)
 
 TEST(ResponseHeadParserTest, LocationCountsOnlyOnceItsLineEnded)
 {
-    ResponseHeadParser parser;
+    Parsed parsed;
+    ResponseHeadParser &parser = parsed.parser;
     const std::string start = "HTTP/1.1 302 Found\r\nLocation: /pa";
     parser.feed(start.data(), start.size());
     EXPECT_FALSE(parser.hasLocation());
@@ -148,7 +187,8 @@ TEST(ResponseHeadParserTest, LocationCountsOnlyOnceItsLineEnded)
 TEST(ResponseHeadParserTest, ByteWiseFeedingGivesTheSameResult)
 {
     const std::string head = "HTTP/1.1 302 Found\r\n" + longHeader(300) + "Location: " + SIGNED_URL + "\r\n\r\n";
-    ResponseHeadParser parser;
+    Parsed parsed;
+    ResponseHeadParser &parser = parsed.parser;
     for (const char c : head)
     {
         parser.feed(c);
@@ -161,16 +201,20 @@ TEST(ResponseHeadParserTest, ByteWiseFeedingGivesTheSameResult)
 
 TEST(ResponseHeadParserTest, IgnoresInputAfterTheHead)
 {
-    const ResponseHeadParser parser = parse("HTTP/1.1 200 OK\r\n\r\nLocation: /body\r\n\r\n");
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 200 OK\r\n\r\nLocation: /body\r\n\r\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_TRUE(parser.isComplete());
     EXPECT_FALSE(parser.hasLocation());
 }
 
-TEST(ResponseHeadParserTest, LocationOfTheMaximumLengthFits)
+TEST(ResponseHeadParserTest, LocationOfTheBuffersCapacityFits)
 {
-    const std::string location = "/" + std::string(ResponseHeadParser::MAX_LOCATION_LENGTH - 1, 'a');
-    const ResponseHeadParser parser = parse("HTTP/1.1 302 Found\r\nLocation: " + location + "\r\n\r\n");
+    const std::string location = "/" + std::string(CAPACITY - 1, 'a');
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 302 Found\r\nLocation: " + location + "\r\n\r\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_TRUE(parser.isComplete());
     EXPECT_EQ(parser.location(), location);
@@ -178,13 +222,15 @@ TEST(ResponseHeadParserTest, LocationOfTheMaximumLengthFits)
 
 TEST(ResponseHeadParserTest, LongerLocationFails)
 {
-    const std::string location = "/" + std::string(ResponseHeadParser::MAX_LOCATION_LENGTH, 'a');
-    const ResponseHeadParser parser = parse("HTTP/1.1 302 Found\r\nLocation: " + location + "\r\n\r\n");
+    const std::string location = "/" + std::string(CAPACITY, 'a');
+    Parsed parsed;
+    parsed.feed("HTTP/1.1 302 Found\r\nLocation: " + location + "\r\n\r\n");
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_TRUE(parser.failed());
     EXPECT_FALSE(parser.isComplete());
     EXPECT_FALSE(parser.hasLocation());
-    EXPECT_EQ(parser.error(), "Location too long");
+    EXPECT_STREQ(parser.error(), "Location too long");
 }
 
 TEST(ResponseHeadParserTest, MalformedStatusLinesFail)
@@ -192,16 +238,33 @@ TEST(ResponseHeadParserTest, MalformedStatusLinesFail)
     for (const char *head : {"FOO 200 OK\r\n\r\n", "HTTP/1.1 2x0 OK\r\n\r\n", "HTTP/1.1 20\r\n\r\n",
                              "HTTP/1.1 2000 OK\r\n\r\n", "HTTP/1.1\r\n\r\n", "\r\n"})
     {
-        const ResponseHeadParser parser = parse(head);
+        Parsed parsed;
+        parsed.feed(head);
+        const ResponseHeadParser &parser = parsed.parser;
         EXPECT_TRUE(parser.failed()) << head;
         EXPECT_EQ(parser.statusCode(), 0) << head;
-        EXPECT_EQ(parser.error(), "malformed status line") << head;
+        EXPECT_STREQ(parser.error(), "malformed status line") << head;
     }
+}
+
+// On the lamp, nothing may be allocated while a TLS session holds most of
+// the heap: an install attempt once aborted with an OOM there (2026-12-27).
+// So the Location goes into the caller's buffer, here one just large enough.
+TEST(ResponseHeadParserTest, WritesTheLocationIntoTheCallersBuffer)
+{
+    const std::string location = "/" + std::string(904, 'a'); // as long as GitHub's signed URL
+    Parsed parsed(location.size());
+    parsed.feed("HTTP/1.1 302 Found\r\n" + longHeader(4203 - 25) + "Location: " + location + "\r\n\r\n");
+
+    EXPECT_TRUE(parsed.parser.isComplete());
+    EXPECT_EQ(std::string(parsed.buffer.begin(), parsed.buffer.end()), location);
+    EXPECT_EQ(parsed.parser.location(), location);
 }
 
 TEST(ResponseHeadParserTest, NothingIsReadBeforeInput)
 {
-    const ResponseHeadParser parser;
+    Parsed parsed;
+    const ResponseHeadParser &parser = parsed.parser;
 
     EXPECT_FALSE(parser.isComplete());
     EXPECT_FALSE(parser.failed());

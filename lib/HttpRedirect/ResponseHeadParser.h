@@ -9,12 +9,16 @@
 // header of any length costs no memory. The ESP8266 core's HTTP client stores
 // each header line whole, which fails on GitHub's 4 KB Content-Security-Policy
 // header (.specify/bugs/ota-update-failure/assessment.md).
+//
+// The parser allocates nothing: the Location goes into a buffer the caller
+// provides. On the lamp, a TLS session holds most of the heap while the head
+// is read, and an allocation there once failed and aborted (2026-12-27).
 class ResponseHeadParser
 {
 public:
-    // Longest Location value kept. GitHub's signed download URL is about
-    // 900 characters (2026-12-27); a longer value fails the parse.
-    static constexpr std::size_t MAX_LOCATION_LENGTH = 2048;
+    // locationBuffer must outlive the parser; locationCapacity is the longest
+    // Location accepted (a longer one fails the parse).
+    ResponseHeadParser(char *locationBuffer, std::size_t locationCapacity);
 
     void feed(char c);
     void feed(const char *data, std::size_t length);
@@ -22,18 +26,24 @@ public:
     // True once the empty line that ends the head has been read.
     bool isComplete() const;
     // True if the head is malformed or the Location is too long; then error()
-    // says why. Further input is ignored.
+    // says why (a fixed text). Further input is ignored.
     bool failed() const;
-    const std::string &error() const;
+    const char *error() const;
 
     // The status code, once the status line has been read; else 0.
     int statusCode() const;
     // True once a whole Location line has been read. Only the first Location
     // header counts.
     bool hasLocation() const;
-    const std::string &location() const;
+    // A copy of the Location if hasLocation(), else "". Allocates: call it
+    // after the connection is closed.
+    std::string location() const;
 
 private:
+    // The status line is kept only up to this length: the code ends at
+    // character 12 ("HTTP/1.1 302"); a long reason phrase is cut off.
+    static constexpr std::size_t STATUS_LINE_KEPT = 32;
+
     enum class Phase
     {
         StatusLine,
@@ -50,11 +60,14 @@ private:
     void endLocation();
 
     Phase _phase = Phase::StatusLine;
-    std::string _statusLine;
+    char _statusLine[STATUS_LINE_KEPT] = {};
+    std::size_t _statusLength = 0;
     int _status = 0;
     std::size_t _nameLength = 0;
     bool _nameMatches = true;
+    char *_locationBuffer;
+    std::size_t _locationCapacity;
+    std::size_t _locationLength = 0;
     bool _hasLocation = false;
-    std::string _location;
-    std::string _error;
+    const char *_error = "";
 };

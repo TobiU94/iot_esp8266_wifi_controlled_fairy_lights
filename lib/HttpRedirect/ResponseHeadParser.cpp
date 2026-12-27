@@ -7,14 +7,15 @@ namespace
     constexpr char LOCATION_NAME[] = "location";
     constexpr std::size_t LOCATION_NAME_LENGTH = sizeof(LOCATION_NAME) - 1;
 
-    // The status line is kept only up to this length: the code ends at
-    // character 12 ("HTTP/1.1 302"); a long reason phrase is cut off.
-    constexpr std::size_t MAX_STATUS_LINE_KEPT = 32;
-
     bool isDigit(char c)
     {
         return c >= '0' && c <= '9';
     }
+}
+
+ResponseHeadParser::ResponseHeadParser(char *locationBuffer, std::size_t locationCapacity)
+    : _locationBuffer(locationBuffer), _locationCapacity(locationCapacity)
+{
 }
 
 void ResponseHeadParser::feed(char c)
@@ -37,9 +38,9 @@ void ResponseHeadParser::feed(char c)
         {
             endStatusLine();
         }
-        else if (_statusLine.size() < MAX_STATUS_LINE_KEPT)
+        else if (_statusLength < STATUS_LINE_KEPT)
         {
-            _statusLine.push_back(c);
+            _statusLine[_statusLength++] = c;
         }
         return;
 
@@ -63,17 +64,17 @@ void ResponseHeadParser::feed(char c)
             endLocation();
             _phase = Phase::LineStart;
         }
-        else if (_location.empty() && (c == ' ' || c == '\t'))
+        else if (_locationLength == 0 && (c == ' ' || c == '\t'))
         {
             // spaces after the colon aren't part of the value
         }
-        else if (_location.size() == MAX_LOCATION_LENGTH)
+        else if (_locationLength == _locationCapacity)
         {
             fail("Location too long");
         }
         else
         {
-            _location.push_back(c);
+            _locationBuffer[_locationLength++] = c;
         }
         return;
 
@@ -128,7 +129,7 @@ bool ResponseHeadParser::failed() const
     return _phase == Phase::Failed;
 }
 
-const std::string &ResponseHeadParser::error() const
+const char *ResponseHeadParser::error() const
 {
     return _error;
 }
@@ -143,9 +144,9 @@ bool ResponseHeadParser::hasLocation() const
     return _hasLocation;
 }
 
-const std::string &ResponseHeadParser::location() const
+std::string ResponseHeadParser::location() const
 {
-    return _location;
+    return _hasLocation ? std::string(_locationBuffer, _locationLength) : std::string();
 }
 
 void ResponseHeadParser::fail(const char *reason)
@@ -153,19 +154,24 @@ void ResponseHeadParser::fail(const char *reason)
     _phase = Phase::Failed;
     _error = reason;
     _hasLocation = false;
-    std::string().swap(_location);
+    _locationLength = 0;
 }
 
 // "HTTP/<version> <three digits>", then the end or a space and a reason.
 void ResponseHeadParser::endStatusLine()
 {
-    const std::string line = _statusLine;
-    std::string().swap(_statusLine);
+    const char *line = _statusLine;
+    const std::size_t length = _statusLength;
 
-    const std::size_t space = line.find(' ');
-    const bool valid = line.compare(0, 5, "HTTP/") == 0 && space != std::string::npos &&
-                       line.size() >= space + 4 && isDigit(line[space + 1]) && isDigit(line[space + 2]) &&
-                       isDigit(line[space + 3]) && (line.size() == space + 4 || line[space + 4] == ' ');
+    std::size_t space = 0;
+    while (space < length && line[space] != ' ')
+    {
+        ++space;
+    }
+    const bool valid = length >= 5 && line[0] == 'H' && line[1] == 'T' && line[2] == 'T' && line[3] == 'P' &&
+                       line[4] == '/' && space < length && length >= space + 4 && isDigit(line[space + 1]) &&
+                       isDigit(line[space + 2]) && isDigit(line[space + 3]) &&
+                       (length == space + 4 || line[space + 4] == ' ');
     if (!valid)
     {
         fail("malformed status line");
@@ -178,9 +184,10 @@ void ResponseHeadParser::endStatusLine()
 
 void ResponseHeadParser::endLocation()
 {
-    while (!_location.empty() && (_location.back() == ' ' || _location.back() == '\t'))
+    while (_locationLength > 0 &&
+           (_locationBuffer[_locationLength - 1] == ' ' || _locationBuffer[_locationLength - 1] == '\t'))
     {
-        _location.pop_back();
+        --_locationLength;
     }
     _hasLocation = true;
 }
