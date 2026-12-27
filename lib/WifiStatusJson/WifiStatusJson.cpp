@@ -56,3 +56,10 @@ bool formatWifiStatusJson(const ConnectionRecord &record, char *buffer, std::siz
                                       lastLoss, record.startedBySelfRestart ? "true" : "false");
     return written >= 0 && static_cast<std::size_t>(written) < size;
 }
+
+bool formatWifiStatusJson(const ConnectionRecord &record, char *buffer, std::size_t size,
+                          ArduinoJson::Allocator &allocator)
+{
+    (void)allocator; // not used yet
+    return formatWifiStatusJson(record, buffer, size);
+}

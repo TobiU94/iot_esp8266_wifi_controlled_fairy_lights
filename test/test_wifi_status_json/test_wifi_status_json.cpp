@@ -6,6 +6,8 @@
 #include <gmock/gmock.h>
 
 #include "WifiStatusJson.h"
+#include "../support/JsonEquivalence.h"
+#include "../support/LimitedAllocator.h"
 
 using ::testing::HasSubstr;
 using ::testing::Not;
@@ -35,15 +37,31 @@ namespace
         return std::string(buffer.data());
     }
 
-    TEST(WifiStatusJsonTest, MatchesTheContractExampleExactly)
+    // Content, not layout: each case parses to the same JSON as before
+    // (specs/005-arduinojson-formatters research R7).
+    TEST(WifiStatusJsonTest, MatchesTheContractExample)
     {
+        expectSameJson("{\n"
+                       "  \"firstJoinAfterSeconds\": 42,\n"
+                       "  \"joinedForSeconds\": 3600,\n"
+                       "  \"losses\": 2,\n"
+                       "  \"lastLossSeconds\": 300,\n"
+                       "  \"startedBySelfRestart\": false\n"
+                       "}",
+                       format(contractExample()));
+    }
+
+    TEST(WifiStatusJsonTest, MatchesTheNewLayoutExactly)
+    {
+        // The library's layout: \r\n line endings, none after the closing
+        // brace (specs/005-arduinojson-formatters contracts/json-outputs.md).
         EXPECT_EQ(format(contractExample()),
-                  "{\n"
-                  "  \"firstJoinAfterSeconds\": 42,\n"
-                  "  \"joinedForSeconds\": 3600,\n"
-                  "  \"losses\": 2,\n"
-                  "  \"lastLossSeconds\": 300,\n"
-                  "  \"startedBySelfRestart\": false\n"
+                  "{\r\n"
+                  "  \"firstJoinAfterSeconds\": 42,\r\n"
+                  "  \"joinedForSeconds\": 3600,\r\n"
+                  "  \"losses\": 2,\r\n"
+                  "  \"lastLossSeconds\": 300,\r\n"
+                  "  \"startedBySelfRestart\": false\r\n"
                   "}");
     }
 
@@ -54,27 +72,27 @@ namespace
         r.hasLastLoss = false;
         r.lastLossSeconds = 0;
         r.startedBySelfRestart = true;
-        EXPECT_EQ(format(r),
-                  "{\n"
-                  "  \"firstJoinAfterSeconds\": 42,\n"
-                  "  \"joinedForSeconds\": 3600,\n"
-                  "  \"losses\": 0,\n"
-                  "  \"lastLossSeconds\": null,\n"
-                  "  \"startedBySelfRestart\": true\n"
-                  "}");
+        expectSameJson("{\n"
+                       "  \"firstJoinAfterSeconds\": 42,\n"
+                       "  \"joinedForSeconds\": 3600,\n"
+                       "  \"losses\": 0,\n"
+                       "  \"lastLossSeconds\": null,\n"
+                       "  \"startedBySelfRestart\": true\n"
+                       "}",
+                       format(r));
     }
 
     TEST(WifiStatusJsonTest, NotJoinedGivesNullJoinTimes)
     {
         ConnectionRecord r; // before the first join; the lamp can't answer then
-        EXPECT_EQ(format(r),
-                  "{\n"
-                  "  \"firstJoinAfterSeconds\": null,\n"
-                  "  \"joinedForSeconds\": null,\n"
-                  "  \"losses\": 0,\n"
-                  "  \"lastLossSeconds\": null,\n"
-                  "  \"startedBySelfRestart\": false\n"
-                  "}");
+        expectSameJson("{\n"
+                       "  \"firstJoinAfterSeconds\": null,\n"
+                       "  \"joinedForSeconds\": null,\n"
+                       "  \"losses\": 0,\n"
+                       "  \"lastLossSeconds\": null,\n"
+                       "  \"startedBySelfRestart\": false\n"
+                       "}",
+                       format(r));
     }
 
     ConnectionRecord longestRecord()
@@ -106,6 +124,34 @@ namespace
         EXPECT_FALSE(formatWifiStatusJson(r, buffer.data(), buffer.size()));
         std::vector<char> exact(needed);
         EXPECT_TRUE(formatWifiStatusJson(r, exact.data(), exact.size()));
+    }
+
+    TEST(WifiStatusJsonTest, RunningOutOfMemoryFails)
+    {
+        LimitedAllocator stingy(16);
+        std::vector<char> buffer(WifiStatusJson::BUFFER_SIZE);
+        EXPECT_FALSE(formatWifiStatusJson(contractExample(), buffer.data(), buffer.size(), stingy));
+        EXPECT_GT(stingy.refusedRequests(), 0u);
+    }
+
+    TEST(WifiStatusJsonTest, EnoughMemorySucceeds)
+    {
+        LimitedAllocator generous(64 * 1024);
+        std::vector<char> buffer(WifiStatusJson::BUFFER_SIZE);
+        ASSERT_TRUE(formatWifiStatusJson(contractExample(), buffer.data(), buffer.size(), generous));
+        EXPECT_EQ(std::string(buffer.data()), format(contractExample()));
+        EXPECT_GT(generous.bytesHandedOut(), 0u);
+        EXPECT_EQ(generous.refusedRequests(), 0u);
+    }
+
+    TEST(WifiStatusJsonTest, WorksWithoutAnAllocator)
+    {
+        // The form LightWebServer calls.
+        std::vector<char> buffer(WifiStatusJson::BUFFER_SIZE);
+        ASSERT_TRUE(formatWifiStatusJson(contractExample(), buffer.data(), buffer.size()));
+        expectSameJson("{\"firstJoinAfterSeconds\":42,\"joinedForSeconds\":3600,\"losses\":2,"
+                       "\"lastLossSeconds\":300,\"startedBySelfRestart\":false}",
+                       buffer.data());
     }
 
     TEST(WifiStatusJsonTest, ContainsNoNetworkNameAddressOrPassword)
