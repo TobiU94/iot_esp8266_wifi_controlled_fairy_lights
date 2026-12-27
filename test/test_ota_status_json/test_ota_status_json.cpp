@@ -5,6 +5,7 @@
 
 #include <gmock/gmock.h>
 
+#include "../support/JsonEquivalence.h"
 #include "OtaStatusJson.h"
 #include "OtaUpdater.h"
 #include "ReleaseVersion.h"
@@ -13,7 +14,8 @@ using ::testing::TestParamInfo;
 using ::testing::Values;
 using ::testing::WithParamInterface;
 
-// Body of GET /ota/status: specs/002-ota-check-observability/contracts/ota-status.md.
+// Body of GET /ota/status: specs/002-ota-check-observability/contracts/ota-status.md,
+// layout per specs/005-arduinojson-formatters/contracts/json-outputs.md.
 
 namespace
 {
@@ -49,6 +51,15 @@ namespace
             return "<does not fit>";
         }
         return std::string(buffer);
+    }
+
+    // Expects `actual` to carry the same JSON value as `expected`. The expected
+    // bodies below are the replies before feature 005, kept as the record of
+    // the content; the layout is pinned once, in MatchesTheNewLayoutExactly
+    // (specs/005-arduinojson-formatters research R7).
+    void expectBody(const std::string &actual, const std::string &expected)
+    {
+        expectSameJson(expected, actual);
     }
 
     // The "lastCheck" object; values as written into the JSON.
@@ -104,7 +115,7 @@ TEST(OtaStatusJsonTest, ValidNewerRelease)
 {
     const OtaStatus status = makeStatus("0.4.0", "0.5.0", true, true, true);
 
-    EXPECT_EQ(format(status), body("\"0.5.0\"", "true", "true", NO_CHECK, NO_INSTALL));
+    expectBody(format(status), body("\"0.5.0\"", "true", "true", NO_CHECK, NO_INSTALL));
 }
 
 TEST(OtaStatusJsonTest, InvalidVersionTxtIsReportedAsNull)
@@ -112,14 +123,14 @@ TEST(OtaStatusJsonTest, InvalidVersionTxtIsReportedAsNull)
     // The raw text of an invalid version.txt is never echoed into the JSON.
     const OtaStatus status = makeStatus("0.4.0", "not a version", true, false, false);
 
-    EXPECT_EQ(format(status), body("null", "false", "false", NO_CHECK, NO_INSTALL));
+    expectBody(format(status), body("null", "false", "false", NO_CHECK, NO_INSTALL));
 }
 
 TEST(OtaStatusJsonTest, FailedLookupIsReportedAsNull)
 {
     const OtaStatus status = makeStatus("0.4.0", "", false, false, false);
 
-    EXPECT_EQ(format(status), body("null", "false", "false", NO_CHECK, NO_INSTALL));
+    expectBody(format(status), body("null", "false", "false", NO_CHECK, NO_INSTALL));
 }
 
 TEST(OtaStatusJsonTest, FailedInstallCarriesItsErrorAndAge)
@@ -129,7 +140,7 @@ TEST(OtaStatusJsonTest, FailedInstallCarriesItsErrorAndAge)
     status.lastInstall.error = "File Not Found (404)";
     status.lastInstall.age = ago(42);
 
-    EXPECT_EQ(format(status),
+    expectBody(format(status),
               body("\"0.4.0\"", "true", "false", NO_CHECK,
                    installObject("failed", "\"File Not Found (404)\"", "42")));
 }
@@ -175,7 +186,7 @@ TEST_P(InstallResultNameTest, IsWrittenByNameWithNullErrorUnlessFailed)
     status.lastInstall.result = c.result;
     status.lastInstall.age = ago(7);
 
-    EXPECT_EQ(format(status),
+    expectBody(format(status),
               body("\"0.4.0\"", "true", "false", NO_CHECK, installObject(c.expectedName, "null", "7")));
 }
 
@@ -199,7 +210,7 @@ TEST_P(CheckResultNameTest, IsWrittenByNameWithNullErrorUnlessFetchFailed)
     status.lastCheck.result = c.result;
     status.lastCheck.age = ago(95);
 
-    EXPECT_EQ(format(status),
+    expectBody(format(status),
               body("\"0.4.0\"", "true", "false", checkObject(c.expectedName, "null", "0", "95"), NO_INSTALL));
 }
 
@@ -219,7 +230,7 @@ TEST(OtaStatusJsonTest, FailedFetchCarriesItsReasonAndFailureCount)
     status.lastCheck.consecutiveFailures = 3;
     status.lastCheck.age = ago(0);
 
-    EXPECT_EQ(format(status),
+    expectBody(format(status),
               body("null", "false", "false",
                    checkObject("fetchFailed", "\"connection refused\"", "3", "0"), NO_INSTALL));
 }
@@ -239,7 +250,7 @@ TEST(OtaStatusJsonTest, EventTimesAreWrittenAsIsoUtc)
     status.lastInstall.age.atKnown = true;
     status.lastInstall.age.atEpochSeconds = 1797178863; // 2026-12-13T16:21:03Z
 
-    EXPECT_EQ(format(status),
+    expectBody(format(status),
               body("\"0.4.0\"", "true", "false",
                    checkObject("upToDate", "null", "0", "8", "\"2026-12-13T17:20:55Z\""),
                    installObject("failed", "\"File Not Found (404)\"", "3600", "\"2026-12-13T16:21:03Z\"")));
@@ -251,7 +262,7 @@ TEST(OtaStatusJsonTest, EventTimeIsNullWhileUnknown)
     status.lastCheck.result = CheckResult::UpToDate;
     status.lastCheck.age = ago(8); // atKnown false
 
-    EXPECT_EQ(format(status),
+    expectBody(format(status),
               body("\"0.4.0\"", "true", "false", checkObject("upToDate", "null", "0", "8", "null"), NO_INSTALL));
 }
 
@@ -264,7 +275,7 @@ TEST(OtaStatusJsonTest, NextCheckInSecondsIsWritten)
     status.lastCheck.age = ago(5);
     status.nextCheckInSeconds = 86395;
 
-    EXPECT_EQ(format(status),
+    expectBody(format(status),
               body("\"0.4.0\"", "true", "false", checkObject("upToDate", "null", "0", "5"), NO_INSTALL,
                    "86395"));
 }
@@ -280,7 +291,7 @@ TEST(OtaStatusJsonTest, WaitingUpdateCarriesItsVersion)
     status.waitingUpdate.waiting = true;
     status.waitingUpdate.version = "0.5.0";
 
-    EXPECT_EQ(format(status),
+    expectBody(format(status),
               body("\"0.5.0\"", "true", "true", checkObject("updateFound", "null", "0", "12"), NO_INSTALL,
                    "86388", "{\"version\": \"0.5.0\"}"));
 }
