@@ -139,7 +139,8 @@ private:
     std::uint64_t uptimeNow() const;
     LinkEvent tickConnected(const NetworkInfo &network);
     LinkEvent attempt(const NetworkInfo &network);
-    void announce(const NetworkInfo &network);
+    // Returns false when the discovery config could not be built (research R10).
+    bool announce(const NetworkInfo &network);
     bool publishState();
     LinkEvent lose(ConnectingCause cause);
     LinkEvent applySettings();
