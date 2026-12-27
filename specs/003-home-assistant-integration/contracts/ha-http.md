@@ -57,6 +57,11 @@ Any other method on `/ha/settings` gets `405`.
 - **Changes state**: no (FR-021).
 - **Response**: `200 application/json`, fields per the data model "LinkStatus":
 
+> **Since feature 005:** the body is built with ArduinoJson. It has `\r\n` line endings,
+> and `broker` spreads over several lines when set. The content (keys, order, values, `null`)
+> is unchanged. Layout and failure rules:
+> `specs/005-arduinojson-formatters/contracts/json-outputs.md`.
+
 ```json
 {
   "state": "failing",

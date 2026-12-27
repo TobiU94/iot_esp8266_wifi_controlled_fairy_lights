@@ -10,6 +10,10 @@ longest possible reply. The lamp can only answer while joined, so phase and time
 
 ## Response `200 OK`, `application/json`
 
+> **Since feature 005:** the body is built with ArduinoJson. It has `\r\n` line endings; the
+> content (keys, order, values, `null`) is unchanged. Layout and failure rules:
+> `specs/005-arduinojson-formatters/contracts/json-outputs.md`.
+
 ```json
 {
   "firstJoinAfterSeconds": 42,

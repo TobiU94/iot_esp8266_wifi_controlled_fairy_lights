@@ -175,7 +175,10 @@ The lamp can be controlled from Home Assistant (HA) over MQTT (spec 003, `specs/
   "failuresInARow": 3,
   "connectedForSeconds": null,
   "lastUpSecondsAgo": 912,
-  "broker": { "address": "192.168.178.20", "port": 1883 }
+  "broker": {
+    "address": "192.168.178.20",
+    "port": 1883
+  }
 }
 ```
 

@@ -470,12 +470,12 @@ left (SC-001).
 `-f test_ha_status_json` pass. Each converted case equals the old body by content, one
 reference case per output pins the new bytes, and running out of memory gives `false`.
 
-- [ ] T032 [US3] After PR 2 is merged, branch `feature/005-arduinojson-formatters-status` from
+- [X] T032 [US3] After PR 2 is merged, branch `feature/005-arduinojson-formatters-status` from
   an up-to-date `develop`.
 
 ### Tests for User Story 3 (write first)
 
-- [ ] T033 [P] [US3] `/wifi/status`:
+- [X] T033 [P] [US3] `/wifi/status`:
   - In `lib/WifiStatusJson/WifiStatusJson.h` and `.cpp`, declare the allocator overload; for
     now it ignores the allocator.
   - In `test/test_wifi_status_json/test_wifi_status_json.cpp`:
@@ -489,7 +489,7 @@ reference case per output pins the new bytes, and running out of memory gives `f
       `ContainsNoNetworkNameAddressOrPassword`.
 
   The layout and memory tests **fail** against the old formatter. Commit as `test:`.
-- [ ] T034 [P] [US3] `/ha/status`:
+- [X] T034 [P] [US3] `/ha/status`:
   - In `lib/HaStatusJson/HaStatusJson.h` and `.cpp`, declare the allocator overload; for now it
     ignores the allocator.
   - In `test/test_ha_status_json/test_ha_status_json.cpp`:
@@ -507,7 +507,7 @@ reference case per output pins the new bytes, and running out of memory gives `f
 
 ### Implementation for User Story 3
 
-- [ ] T035 [P] [US3] Rewrite `lib/WifiStatusJson/WifiStatusJson.h` and `.cpp` per data-model.md
+- [X] T035 [P] [US3] Rewrite `lib/WifiStatusJson/WifiStatusJson.h` and `.cpp` per data-model.md
   "Formatter", shaped like T013:
   - Remove `FORMAT`, the `MAX_…` constants and `writeUnsigned`.
   - `writeOptional` becomes a helper that sets a value or `nullptr`.
@@ -516,7 +516,7 @@ reference case per output pins the new bytes, and running out of memory gives `f
     `specs/004-wifi-reconnect/contracts/wifi-status.md`.
 
   T033 passes. Commit as `feat: build /wifi/status with ArduinoJson`.
-- [ ] T036 [P] [US3] Rewrite `lib/HaStatusJson/HaStatusJson.h` and `.cpp` per data-model.md
+- [X] T036 [P] [US3] Rewrite `lib/HaStatusJson/HaStatusJson.h` and `.cpp` per data-model.md
   "Formatter", shaped like T013:
   - Remove `FORMAT`, `BROKER_FORMAT`, `escapeAddress`, its number writer and the `MAX_…` sums.
   - Keep `stateName` and the reason names.
@@ -526,7 +526,7 @@ reference case per output pins the new bytes, and running out of memory gives `f
   - Set `BUFFER_SIZE = 512`, a plain value (data-model.md `Formatter.Reply buffers`).
 
   T034 passes. Commit as `feat: build /ha/status with ArduinoJson`.
-- [ ] T037 [US3] Add the debug heap lines (research R8):
+- [X] T037 [US3] Add the debug heap lines (research R8):
   - In `lib/LightWebServer/LightWebServer.cpp`, under `#ifdef SERIAL_DEBUG` only: after each of
     the three JSON replies (`/ota/status`, `/wifi/status`, `/ha/status`), print one serial line
     with the route, `ESP.getFreeHeap()` and `ESP.getMaxFreeBlockSize()`, using
@@ -539,10 +539,10 @@ reference case per output pins the new bytes, and running out of memory gives `f
   Check that the release build without `SERIAL_DEBUG` has **the same flash** as before this
   task, and that a build with `PLATFORMIO_BUILD_FLAGS="-D SERIAL_DEBUG"` compiles. Commit on
   its own as `feat: log free heap after each JSON reply and announce in debug builds`.
-- [ ] T038 [P] [US3] Add short notes, like T015, to
+- [X] T038 [P] [US3] Add short notes, like T015, to
   `specs/004-wifi-reconnect/contracts/wifi-status.md` and
   `specs/003-home-assistant-integration/contracts/ha-http.md` (FR-014). Commit as `docs:`.
-- [ ] T039 [P] [US3] Update `CLAUDE.md`:
+- [X] T039 [P] [US3] Update `CLAUDE.md`:
   - In the architecture table, the four formatter entries (`OtaStatusJson`, `WifiStatusJson`,
     `HaStatusJson`, and `HaMessages` in `lib/HaLink/`) say they build their output with
     ArduinoJson, a pure library.
@@ -553,7 +553,7 @@ reference case per output pins the new bytes, and running out of memory gives `f
 
 ### PR 3 evidence
 
-- [ ] T040 [US3] PR 3 evidence (quickstart §1–§3):
+- [X] T040 [US3] PR 3 evidence (quickstart §1–§3):
   1. Native tests, with the count and no warnings; the `-Wall -Wextra` run.
   2. Release build: flash and RAM against T031 and T001. The total growth is at most 20 KB
      flash and 1 KB static RAM (SC-004), and the image fits 1,044,464 B.
@@ -569,6 +569,36 @@ reference case per output pins the new bytes, and running out of memory gives `f
   7. Optional board upload (quickstart §3). Record whether it was done.
 
   Then push and open PR 3.
+
+  **Result (2026-12-27, branch at `7c5b69d`):**
+  - Branch: stacked on PR 2's branch (`feature/005-arduinojson-formatters-discovery`, PR #96),
+    not on `develop`, at the owner's request (T032).
+  - Native test: 450 test cases, 450 passed, exit 0, 0 warnings (T031: 442; +1
+    `test_wifi_status_json`, +7 `test_ha_status_json`, from new layout, memory and
+    no-allocator tests).
+  - Native test with `-Wall -Wextra`: 450 passed, 0 warnings.
+  - Firmware build (`FIRMWARE_VERSION=0.7.0`, release): flash **529,757 B** (50.7 %),
+    **+248 B** against T031 and **+9,180 B** against T001; RAM **41,596 B** (50.8 %), **+56 B**
+    against T031 and **+80 B** against T001. Within SC-004 (+20 KB, +1 KB). Only the existing
+    PubSubClient warning.
+  - Debug heap lines (T037): the release build without `SERIAL_DEBUG` has the same flash
+    before and after (529,757 B); with `PLATFORMIO_BUILD_FLAGS="-D SERIAL_DEBUG"` and
+    `FIRMWARE_VERSION=0.6.0` it compiles (flash 531,829 B, RAM 41,596 B).
+  - Longest replies (scratch host programs): `/wifi/status` 181 B in 256 B, `/ha/status` 373 B
+    in 512 B.
+  - `actionlint`: exit 0.
+  - SC-001 grep of the four formatters: no JSON `snprintf`, `FORMAT`, `writeUnsigned`, escape
+    loop or buffer sum left. What remains: `MAX_CURRENT_LENGTH` (kept, T016), and the
+    `snprintf`s in `HaMessages.cpp` that build topics, `~` and the `cu` URL (plain text).
+  - SC-003, adding a field: in a throwaway worktree, `doc["rssi"] = -61;` in
+    `WifiStatusJson.cpp` was the only change, **1 line in 1 place** (before: the text template,
+    the size sum and the `snprintf` arguments, 3 places). The reply grew to 197 B and still
+    fits. Discarded, nothing committed. Diff:
+    `+        doc["rssi"] = -61; // dummy field (SC-003 experiment)`
+  - `/ha/status` address test: a line break in the address is now escaped instead of
+    replaced with `?`, like the version in PR 2 (research R6); the broker address can't
+    contain one (validation).
+  - Board upload: not done (US4 runs it).
 
 **Checkpoint**: all four outputs are built with the library. `develop` is ready for the release
 gate.
