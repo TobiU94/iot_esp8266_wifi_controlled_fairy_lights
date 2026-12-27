@@ -234,6 +234,13 @@ void logHaEvent(const LinkEvent &event)
     case LinkEventType::None:
         break;
     }
+    // Availability and state were still published; the next announce tries
+    // again (spec 005 research R10).
+    if ((event.type == LinkEventType::Connected || event.type == LinkEventType::Reannounced) && !event.configSent)
+    {
+        Serial.printf_P(PSTR("[ha %lu ms] discovery config not sent (could not be built)\n"),
+                        static_cast<unsigned long>(millis()));
+    }
 }
 
 // Starts what needs the home network, once, at the first join of a boot.

@@ -35,6 +35,12 @@ device stays in HA (Q5).
 
 ## Discovery config payload
 
+> **Since feature 005:** the config is built with ArduinoJson, byte for byte as before.
+> Control characters in the firmware version are ruled out at build time
+> (`include/BuildInfo.h`) instead of being replaced with `?`. A config that can't be built is
+> still not published, and the serial log now says so (research R10 of spec 005). Layout and
+> failure rules: `specs/005-arduinojson-formatters/contracts/json-outputs.md`.
+
 Abbreviated keys as HA documents them. Example for illustration (the test in PR 3 pins the exact
 text):
 

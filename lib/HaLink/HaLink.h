@@ -64,6 +64,11 @@ struct LinkEvent
     LinkReason reason = LinkReason::None;
     bool on = false;
     std::size_t payloadLength = 0;
+    // Connected and Reannounced only: false when the discovery config could
+    // not be built, so it was not published (availability and state still
+    // were). True on every other event (spec 005 data-model.md
+    // "LinkEvent.configSent", research R10).
+    bool configSent = true;
 };
 
 // A snapshot for GET /ha/status (data-model.md "LinkStatus"). Each "or null"
@@ -134,7 +139,8 @@ private:
     std::uint64_t uptimeNow() const;
     LinkEvent tickConnected(const NetworkInfo &network);
     LinkEvent attempt(const NetworkInfo &network);
-    void announce(const NetworkInfo &network);
+    // Returns false when the discovery config could not be built (research R10).
+    bool announce(const NetworkInfo &network);
     bool publishState();
     LinkEvent lose(ConnectingCause cause);
     LinkEvent applySettings();

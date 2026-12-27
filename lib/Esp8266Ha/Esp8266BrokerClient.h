@@ -39,10 +39,14 @@ public:
     bool isConnected() const override;
     void disconnect() override;
 
-    // The largest packet: the config on its topic, plus the MQTT fixed
-    // header and the topic length field.
-    static constexpr std::size_t BUFFER_SIZE = HaMessages::CONFIG_BUFFER_SIZE + MQTT_MAX_HEADER_SIZE + 2
-                                               + sizeof(HaMessages::Topics::config);
+    // PubSubClient's buffer, its own setting (spec 005 research R11). It
+    // must hold the largest packet: the config on its topic, plus the MQTT
+    // fixed header and the topic length field (checked below).
+    static constexpr std::size_t BUFFER_SIZE = 576;
+    static_assert(BUFFER_SIZE >= HaMessages::CONFIG_BUFFER_SIZE + MQTT_MAX_HEADER_SIZE + 2
+                                     + sizeof(HaMessages::Topics::config),
+                  "the MQTT buffer must hold the discovery config on its topic "
+                  "(specs/005-arduinojson-formatters research R11)");
 
 private:
     WiFiClient _wifiClient;
