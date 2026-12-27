@@ -1,4 +1,34 @@
 <!--
+Sync Impact Report (1.1.0, 2026-12-27):
+- Version change: 1.0.2 -> 1.1.0 (MINOR: Principle I materially expanded with
+  an explicit, conditional allowance; no principle removed, no rule tightened)
+- Modified principles: I. Hardware and Platform Abstraction (title
+  unchanged):
+  - The separation now names "the third-party libraries that reach" the
+    platform, instead of all third-party libraries.
+  - Core logic may also depend on the C++ standard library and on pure
+    libraries.
+  - New definition of a pure library: no side effects, portable, pinned,
+    costed. Boundary-reaching libraries stay behind contracts. Wrapping a pure
+    library needs a substitution need (Principle IX).
+  - Rationale: the separation exists for side-effecting boundaries (native
+    tests, board swaps). A side-effect-free library that builds natively needs
+    no contract. Triggered by spec 005 (ArduinoJson), whose plan recorded
+    direct use as a Complexity Tracking exception under the old wording.
+- Added or removed sections: none
+- Templates reviewed: plan-template.md, spec-template.md, tasks-template.md,
+  checklist-template.md (no change; they read the constitution at runtime)
+- Dependent documents corrected in the same change (Governance):
+  - CONTRIBUTING.md, "Implement test-first": core logic depends on the
+    contracts, the C++ standard library and pure libraries
+  - CLAUDE.md architecture table, core logic row: the same rule
+- Follow-up TODOs (not part of this amendment):
+  - specs/005-arduinojson-formatters/plan.md: drop the Complexity Tracking
+    entry and rephrase the Principle I gate row, which this amendment
+    resolves
+- Follow-up TODO still open from 1.0.2: README.md known limitation for the
+  unauthenticated HTTP endpoints (Principle IV)
+
 Sync Impact Report (1.0.2, 2026-12-21):
 - Version change: 1.0.1 -> 1.0.2 (PATCH: follow-up bookkeeping; no principle
   or rule changes)
@@ -70,13 +100,38 @@ Sync Impact Report (1.0.0, 2026-12-11):
 ### I. Hardware and Platform Abstraction
 Lamp behavior (switching decisions, state tracking, update scheduling, version
 comparison, and the meaning of web or MQTT commands) MUST be separated from
-the ESP8266 Arduino core, board pins, network stacks, and third-party
-libraries. Capability-focused contracts MUST describe each side-effecting
-boundary: digital output (`IHal`), firmware version source, firmware
-installer, clock, and any future boundary such as a message broker or
-persistent storage. Core logic MUST depend only on these contracts and MUST
-compile on the host without Arduino headers; it uses standard C++ types (for
-example `std::string`, not Arduino `String`).
+the ESP8266 Arduino core, board pins, network stacks, and the third-party
+libraries that reach them. Capability-focused contracts MUST describe each
+side-effecting boundary: digital output (`IHal`), firmware version source,
+firmware installer, clock, and any future boundary such as a message broker or
+persistent storage. Core logic MUST depend only on these contracts, the C++
+standard library, and pure libraries as defined below, and MUST compile on the
+host without Arduino headers; it uses standard C++ types (for example
+`std::string`, not Arduino `String`).
+
+The purpose of this separation is the side-effecting boundary, not the library
+as such. A third-party library that reaches hardware, the network, storage or
+time (for example WiFiManager, PubSubClient, the HTTP client, EEPROM) MUST stay
+behind a contract and its adapter. A third-party library MAY be used directly
+in core logic, without a contract, only if it is a **pure library**: it meets
+all of the following:
+
+- **No side effects**: it only computes on data passed to it, and performs no
+  I/O, hardware or network access, storage, timing, or changes to global
+  state. Using the heap is not a side effect in this sense, but it falls under
+  Principle VIII.
+- **Portable**: it builds and behaves the same in the native tests and in the
+  firmware build, and needs no Arduino header on the host.
+- **Pinned**: it is pinned to an exact version in `platformio.ini` (in every
+  environment that builds it), with a comment stating why it is used and which
+  checks an update needs.
+- **Costed**: its flash, RAM and heap use is documented (Principle VIII)
+  before hardware claims are made.
+
+Wrapping a pure library in a contract of our own is not required, and SHOULD
+NOT be done without an identified substitution need (Principle IX).
+For example, ArduinoJson, planned for the JSON formatters in spec 005, is
+such a library.
 
 Concrete adapters (`Esp8266Hal`, `lib/Esp8266Ota/`, the web server) MUST be
 constructed at the composition boundary (`src/main.cpp`) and passed in. Core
@@ -321,4 +376,4 @@ implementation. Reviews SHALL verify test coverage, failure behavior, OTA
 recoverability, secret handling, evidence labeling, documentation alignment,
 and preservation of existing work.
 
-**Version**: 1.0.2 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-21
+**Version**: 1.1.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-27
