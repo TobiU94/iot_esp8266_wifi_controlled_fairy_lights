@@ -88,7 +88,12 @@ behavior change) don't need a spec. They still follow the branch and PR rules.
   Arduino and ESP8266 headers. It depends only on the contracts
   (`lib/Hal/IHal.h`, `lib/Hal/ILightState.h`, `lib/Hal/IClock.h`,
   `lib/OtaUpdater/OtaDependencies.h`, `lib/WifiSupervisor/WifiDependencies.h`),
-  so it runs in native tests against the doubles in `test/mocks/`. Board code
+  the C++ standard library and pure libraries, so it runs in native tests
+  against the doubles in `test/mocks/`. A pure library has no side effects,
+  builds natively, is pinned exactly and has its cost documented
+  (constitution Principle I). It may be used in core logic without a
+  contract. Libraries that reach hardware, the network or storage stay
+  behind contracts and adapters. Board code
   belongs in the adapters (`lib/Hal/Esp8266Hal.h`, `lib/Esp8266Ota/`,
   `lib/Esp8266Wifi/`, `lib/LightWebServer/`) and `src/main.cpp`, which native
   tests never include.
