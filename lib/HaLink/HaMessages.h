@@ -25,25 +25,11 @@ namespace HaMessages
     constexpr std::size_t VERSION_MAX = 64;
     constexpr std::size_t ADDRESS_MAX = 15; // dotted IPv4
 
-    // Single source of truth for the config: no whitespace, abbreviated keys,
-    // no brightness or color keys (an on/off light, FR-001), "name": null so
-    // the entity takes the device name (FR-003). The specifiers are, in
-    // order: the ID (topic base), the ID (unique ID), the ID (device
-    // identifier), the device name, the firmware version (JSON-escaped) and
-    // the lamp's address.
-    constexpr char CONFIG_FORMAT[] =
-        "{\"~\":\"fairylights/%s\",\"name\":null,\"uniq_id\":\"%s\","
-        "\"cmd_t\":\"~/set\",\"stat_t\":\"~/state\",\"avty_t\":\"~/availability\","
-        "\"ic\":\"mdi:string-lights\","
-        "\"dev\":{\"ids\":[\"%s\"],\"name\":\"%s\",\"mf\":\"DIY\","
-        "\"mdl\":\"Fairy light bottle lamp (state = last command, no feedback)\","
-        "\"sw\":\"%s\",\"cu\":\"http://%s/\"}}";
-
-    // Every config the format can produce: three IDs, the device name, the
-    // version with every character escaped to two, and the address.
-    constexpr std::size_t CONFIG_BUFFER_SIZE = sizeof(CONFIG_FORMAT) + 3 * ID_LENGTH
-                                               + (sizeof(LampIdentity::deviceName) - 1) + 2 * VERSION_MAX
-                                               + ADDRESS_MAX;
+    // Room for every config the build allows: the longest version (each
+    // character escaped to two) and the longest address need fewer than 500
+    // bytes (spec 005 data-model.md "Formatter.Reply buffers"; checked by
+    // LongestConfigFitsTheBuffer).
+    constexpr std::size_t CONFIG_BUFFER_SIZE = 512;
 
     // The four topics of one lamp.
     struct Topics
@@ -56,10 +42,17 @@ namespace HaMessages
 
     Topics makeTopics(const LampIdentity &identity);
 
-    // Writes the config into `buffer` and returns true. Returns false if the
-    // version or address is longer than its _MAX, or the config doesn't fit
-    // into `size` bytes. `"` and `\` in the version are escaped; control
-    // characters become '?'.
+    // Writes the discovery config into `buffer` and returns true. It is built
+    // with ArduinoJson (spec 005): no whitespace, abbreviated keys, no
+    // brightness or color keys (an on/off light, FR-001), and "name": null so
+    // the entity takes the device name (FR-003). The library escapes `"` and
+    // `\` in the version. The version must contain no control characters:
+    // the library would write most of them raw. The build checks that for
+    // the built-in one (include/BuildInfo.h; spec 005 research R6).
+    //
+    // Returns false, and writes nothing usable, if the version or address is
+    // longer than its _MAX, the document runs out of memory, or the config
+    // doesn't fit into `size` bytes.
     bool formatDiscoveryConfig(const LampIdentity &identity, const char *version, const char *address,
                                char *buffer, std::size_t size);
 
