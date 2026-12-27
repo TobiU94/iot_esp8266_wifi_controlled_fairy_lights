@@ -1,10 +1,14 @@
 #include "Esp8266VersionSource.h"
 #include <string>
+#include <utility>
 
 #include <Arduino.h>
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecure.h>
 
+#include "Esp8266ResponseHeadSource.h"
+#include "HttpsUrl.h"
+#include "RedirectFollower.h"
 #include "ReleaseVersion.h"
 
 namespace
@@ -102,13 +106,62 @@ VersionFetch Esp8266VersionSource::fetchAvailableVersion()
 
 VersionFetch Esp8266VersionSource::fetchOnce()
 {
+    // GitHub's redirects carry a 4 KB header that the core's HTTP client
+    // can't store, so the redirects are followed first with a streaming
+    // parser; the HTTP client then reads only the final host's small head
+    // (.specify/bugs/ota-update-failure). The two steps run one after the
+    // other, in separate frames: nested, they left the 4 KB loop stack only
+    // 32 bytes when called from the /ota/status handler (2026-12-27).
+    VersionFetch fetch;
+    std::string finalUrl;
+    if (!findFinalUrl(finalUrl, fetch.error))
+    {
+        return fetch;
+    }
+    return download(std::move(finalUrl));
+}
+
+bool Esp8266VersionSource::findFinalUrl(std::string &finalUrl, std::string &error)
+{
+    Esp8266ResponseHeadSource heads(_timeoutMs);
+    UrlResolution target = resolveFinalUrl(heads, _versionUrl);
+    if (!target.ok)
+    {
+        error = target.error;
+        return false;
+    }
+    // Only the host: the final URL carries a signature.
+    Serial.printf("version.txt: %d redirect(s) to %s\n", target.redirects, hostOf(target.url).c_str());
+    if (target.status != HTTP_CODE_OK)
+    {
+        char status[sizeof("HTTP -2147483648")];
+        snprintf(status, sizeof(status), "HTTP %d", target.status);
+        error = status;
+        return false;
+    }
+    finalUrl = std::move(target.url);
+    return true;
+}
+
+VersionFetch Esp8266VersionSource::download(std::string finalUrl)
+{
     VersionFetch fetch;
 
     WiFiClientSecure client;
     client.setInsecure(); // TODO: ultimately replace by safe connection
 
+    // HTTPClient keeps its own copy of the URL; ours is released before the
+    // TLS session starts, to leave it the most heap.
     HTTPClient http;
-    http.begin(client, _versionUrl);
+    {
+        const String url(finalUrl.c_str());
+        std::string().swap(finalUrl);
+        http.begin(client, url);
+    }
+#ifdef SERIAL_DEBUG
+    Serial.printf("[heap %lu ms] version.txt download: free %u, largest block %u\n", millis(), ESP.getFreeHeap(),
+                  ESP.getMaxFreeBlockSize());
+#endif
     http.setTimeout(_timeoutMs); // explicit HTTP waits; connect/TLS keep the TLS client's 15 s
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     http.setRedirectLimit(3);

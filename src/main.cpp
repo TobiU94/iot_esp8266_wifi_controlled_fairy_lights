@@ -31,7 +31,7 @@ MDNSResponder mdns;
 
 BuildInfo buildInfo;
 Esp8266VersionSource versionSource(OtaConfig::VERSION_URL, OtaConfig::HTTP_TIMEOUT_MS);
-Esp8266FirmwareInstaller firmwareInstaller;
+Esp8266FirmwareInstaller firmwareInstaller(OtaConfig::HTTP_TIMEOUT_MS);
 Esp8266Clock systemClock; //  cannot use "clock"; Arduino.h has it's implementation, otherwise we encounter some name conflict
 Esp8266WallClock wallClock; // real time from NTP, for the times in /ota/status
 
