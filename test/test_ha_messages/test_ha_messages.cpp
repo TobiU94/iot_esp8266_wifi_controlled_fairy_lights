@@ -1,6 +1,7 @@
 #include <gmock/gmock.h>
 
 #include "HaMessages.h"
+#include "../support/LimitedAllocator.h"
 
 #include <cstring>
 #include <string>
@@ -64,10 +65,8 @@ TEST(HaMessagesTest, EscapesQuotesAndBackslashesInTheVersion)
     EXPECT_THAT(config("1.0\"x\\y", "10.0.0.1"), HasSubstr("\"sw\":\"1.0\\\"x\\\\y\""));
 }
 
-TEST(HaMessagesTest, ReplacesControlCharactersInTheVersion)
-{
-    EXPECT_THAT(config("1.0\n", "10.0.0.1"), HasSubstr("\"sw\":\"1.0?\""));
-}
+// Control characters in the version are ruled out at build time now
+// (include/BuildInfo.h, spec 005 research R6, SC-007's exception).
 
 TEST(HaMessagesTest, EmptyVersionIsAllowed)
 {
@@ -107,4 +106,39 @@ TEST(HaMessagesTest, TooLongVersionOrAddressReturnsFalse)
 TEST(HaMessagesTest, BufferStaysBelowTheResearchEstimate)
 {
     EXPECT_LT(HaMessages::CONFIG_BUFFER_SIZE, 600u); // research R5: under 512 bytes for normal versions
+}
+
+// --- spec 005: built with ArduinoJson (research R3) ---
+
+TEST(HaMessagesTest, RunningOutOfMemoryFails)
+{
+    LimitedAllocator stingy(64);
+    std::vector<char> buffer(HaMessages::CONFIG_BUFFER_SIZE);
+
+    EXPECT_FALSE(HaMessages::formatDiscoveryConfig(makeLampIdentity(MAC), "0.7.0", "192.168.178.43",
+                                                   buffer.data(), buffer.size(), stingy));
+    EXPECT_GT(stingy.refusedRequests(), 0u);
+}
+
+TEST(HaMessagesTest, EnoughMemorySucceeds)
+{
+    LimitedAllocator generous(64 * 1024);
+    std::vector<char> buffer(HaMessages::CONFIG_BUFFER_SIZE);
+
+    ASSERT_TRUE(HaMessages::formatDiscoveryConfig(makeLampIdentity(MAC), "0.7.0", "192.168.178.43",
+                                                  buffer.data(), buffer.size(), generous));
+    EXPECT_EQ(std::string(buffer.data()), config("0.7.0", "192.168.178.43"));
+    EXPECT_EQ(generous.refusedRequests(), 0u);
+}
+
+TEST(HaMessagesTest, WorksWithoutAnAllocator)
+{
+    // The form HaLink calls, with today's exact bytes.
+    EXPECT_EQ(config("0.7.0", "192.168.178.43"),
+              "{\"~\":\"fairylights/fairylights_aabbcc7ad611\",\"name\":null,"
+              "\"uniq_id\":\"fairylights_aabbcc7ad611\",\"cmd_t\":\"~/set\",\"stat_t\":\"~/state\","
+              "\"avty_t\":\"~/availability\",\"ic\":\"mdi:string-lights\","
+              "\"dev\":{\"ids\":[\"fairylights_aabbcc7ad611\"],\"name\":\"Fairy Lights 7AD611\","
+              "\"mf\":\"DIY\",\"mdl\":\"Fairy light bottle lamp (state = last command, no feedback)\","
+              "\"sw\":\"0.7.0\",\"cu\":\"http://192.168.178.43/\"}}");
 }

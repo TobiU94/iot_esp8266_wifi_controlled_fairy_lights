@@ -49,4 +49,11 @@ namespace HaMessages
                                           identity.deviceName, escaped, address);
         return written >= 0 && static_cast<std::size_t>(written) < size;
     }
+
+    bool formatDiscoveryConfig(const LampIdentity &identity, const char *version, const char *address,
+                               char *buffer, std::size_t size, ArduinoJson::Allocator &allocator)
+    {
+        (void)allocator; // not used yet
+        return formatDiscoveryConfig(identity, version, address, buffer, size);
+    }
 }

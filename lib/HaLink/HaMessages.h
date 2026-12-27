@@ -2,6 +2,8 @@
 
 #include <cstddef>
 
+#include <ArduinoJson.h>
+
 #include "LampIdentity.h"
 
 // The MQTT topics and the Home Assistant discovery config of one lamp
@@ -60,4 +62,9 @@ namespace HaMessages
     // characters become '?'.
     bool formatDiscoveryConfig(const LampIdentity &identity, const char *version, const char *address,
                                char *buffer, std::size_t size);
+
+    // The same, taking the document's memory from `allocator`, so tests can
+    // make it run out (spec 005 research R3).
+    bool formatDiscoveryConfig(const LampIdentity &identity, const char *version, const char *address,
+                               char *buffer, std::size_t size, ArduinoJson::Allocator &allocator);
 }
