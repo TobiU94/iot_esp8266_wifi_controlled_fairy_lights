@@ -234,6 +234,16 @@ void logHaEvent(const LinkEvent &event)
     case LinkEventType::None:
         break;
     }
+#ifdef SERIAL_DEBUG
+    // Debug builds only: the heap after each announce, which builds the
+    // discovery config (spec 005 research R8, analysis M4).
+    if (event.type == LinkEventType::Connected || event.type == LinkEventType::Reannounced)
+    {
+        Serial.printf_P(PSTR("[heap %lu ms] announce: free %u, largest block %u\n"),
+                        static_cast<unsigned long>(millis()), static_cast<unsigned>(ESP.getFreeHeap()),
+                        static_cast<unsigned>(ESP.getMaxFreeBlockSize()));
+    }
+#endif
     // Availability and state were still published; the next announce tries
     // again (spec 005 research R10).
     if ((event.type == LinkEventType::Connected || event.type == LinkEventType::Reannounced) && !event.configSent)

@@ -14,6 +14,17 @@
 
 namespace
 {
+#ifdef SERIAL_DEBUG
+    // Debug builds only: the heap after a JSON reply, for the on-device memory
+    // check (specs/005-arduinojson-formatters research R8, quickstart §5).
+    void logHeap(const char *route)
+    {
+        Serial.printf_P(PSTR("[heap %lu ms] %s: free %u, largest block %u\n"), static_cast<unsigned long>(millis()),
+                        route, static_cast<unsigned>(ESP.getFreeHeap()),
+                        static_cast<unsigned>(ESP.getMaxFreeBlockSize()));
+    }
+#endif
+
     // The help text of GET /, filled once in begin() (FR-003 of
     // specs/003-home-assistant-integration). The format lives in flash, so
     // only the filled text takes RAM. %s is the lamp's suffix, as in the
@@ -119,12 +130,16 @@ void LightWebServer::begin()
             // 2. The status code still tells "version.txt unreachable" (503)
             //    apart from "invalid" and "valid" (200, see availableValid).
             _server.send(status.querySucceeded ? HTTP_CODE_OK : HTTP_CODE_SERVICE_UNAVAILABLE,
-                         "application/json", jsonBuffer); });
+                         "application/json", jsonBuffer);
+#ifdef SERIAL_DEBUG
+            logHeap("/ota/status");
+#endif
+        });
 
-    // Read-only: record() changes nothing (specs/004-wifi-reconnect FR-017).
-    // No network name, address or password in the reply (contracts/wifi-status.md).
     // Read-only: status() changes nothing (FR-021). No user or password in
-    // the reply (contracts/ha-http.md, FR-022).
+    // the reply (contracts/ha-http.md, FR-022). Built with ArduinoJson; the
+    // plain buffer size is checked by a test against the longest reply, and a
+    // reply that can't be built gives the 500 below, never a cut-off reply.
     _server.on("/ha/status", HTTP_GET, [this]()
                {
             static char jsonBuffer[HaStatusJson::BUFFER_SIZE];
@@ -133,8 +148,15 @@ void LightWebServer::begin()
                 _server.send(HTTP_CODE_INTERNAL_SERVER_ERROR, "text/plain", "HA status does not fit the response buffer");
                 return;
             }
-            _server.send(HTTP_CODE_OK, "application/json", jsonBuffer); });
+            _server.send(HTTP_CODE_OK, "application/json", jsonBuffer);
+#ifdef SERIAL_DEBUG
+            logHeap("/ha/status");
+#endif
+        });
 
+    // Read-only: record() changes nothing (specs/004-wifi-reconnect FR-017).
+    // No network name, address or password in the reply (contracts/wifi-status.md).
+    // Built with ArduinoJson; buffer and 500 as for /ha/status above.
     _server.on("/wifi/status", HTTP_GET, [this]()
                {
             static char jsonBuffer[WifiStatusJson::BUFFER_SIZE];
@@ -143,7 +165,11 @@ void LightWebServer::begin()
                 _server.send(HTTP_CODE_INTERNAL_SERVER_ERROR, "text/plain", "Wi-Fi status does not fit the response buffer");
                 return;
             }
-            _server.send(HTTP_CODE_OK, "application/json", jsonBuffer); });
+            _server.send(HTTP_CODE_OK, "application/json", jsonBuffer);
+#ifdef SERIAL_DEBUG
+            logHeap("/wifi/status");
+#endif
+        });
 
     _server.on("/ota/config", [this]()
                { 
