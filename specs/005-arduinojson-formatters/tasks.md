@@ -180,11 +180,11 @@ memory gives `false`. The release build succeeds, with flash and RAM reported.
 
 ### Tests for User Story 1 (write first)
 
-- [ ] T008 [US1] In `lib/OtaStatusJson/OtaStatusJson.h` and `.cpp`, declare the test overload
+- [X] T008 [US1] In `lib/OtaStatusJson/OtaStatusJson.h` and `.cpp`, declare the test overload
   `bool formatOtaStatus(const OtaStatus &, char *buffer, std::size_t size,
   ArduinoJson::Allocator &allocator)` (data-model.md `Formatter.Signature`). For now it ignores
   the allocator and calls the existing formatter. Commit together with T011.
-- [ ] T009 [US1] In `test/test_ota_status_json/test_ota_status_json.cpp`, turn every existing
+- [X] T009 [US1] In `test/test_ota_status_json/test_ota_status_json.cpp`, turn every existing
   test's exact comparison into a content comparison with `expectSameJson`
   (`test/support/JsonEquivalence.h`). The old expected bodies stay in the test as the
   reference text.
@@ -196,7 +196,7 @@ memory gives `false`. The release build succeeds, with flash and RAM reported.
   `WaitingUpdateCarriesItsVersion`.
 
   They still pass against the old formatter, since the content is the same. Commit as `test:`.
-- [ ] T010 [US1] In the same file, add `MatchesTheNewLayoutExactly`. It pins the exact bytes of
+- [X] T010 [US1] In the same file, add `MatchesTheNewLayoutExactly`. It pins the exact bytes of
   one full reply in the layout of
   [contracts/json-outputs.md](contracts/json-outputs.md#layout):
   - `\r\n` line endings, two-space indent, `": "`;
@@ -204,7 +204,7 @@ memory gives `false`. The release build succeeds, with flash and RAM reported.
   - every field set, and the largest 64-bit age.
 
   It must **fail** against the old formatter on the line endings.
-- [ ] T011 [US1] In the same file, add or adjust the buffer, memory and edge-case tests
+- [X] T011 [US1] In the same file, add or adjust the buffer, memory and edge-case tests
   (FR-005, FR-008, research R2, R3):
 
   | Test | Checks |
@@ -223,7 +223,7 @@ memory gives `false`. The release build succeeds, with flash and RAM reported.
 
 ### Implementation for User Story 1
 
-- [ ] T012 [US1] In `lib/OtaStatusJson/OtaStatusJson.h`:
+- [X] T012 [US1] In `lib/OtaStatusJson/OtaStatusJson.h`:
   - Remove `FORMAT`, `MAX_CURRENT_LENGTH` and every `MAX_…` constant that only fed the sum.
   - Set `BUFFER_SIZE = 1024`, a plain value, with a comment: the longest reply is guarded by
     `LargestReplyFits` (data-model.md `Formatter.Kept`, `Formatter.Reply buffers`).
@@ -236,7 +236,7 @@ memory gives `false`. The release build succeeds, with flash and RAM reported.
   - Document that the allocator overload is for tests.
   - Include `<ArduinoJson.h>` in the header only as far as the overload's
     `ArduinoJson::Allocator` needs it.
-- [ ] T013 [US1] Rewrite `lib/OtaStatusJson/OtaStatusJson.cpp` per data-model.md "Formatter".
+- [X] T013 [US1] Rewrite `lib/OtaStatusJson/OtaStatusJson.cpp` per data-model.md "Formatter".
   - One internal function takes a `JsonDocument &` and fills it in the contract's key order;
     the 3-argument form builds `JsonDocument doc;`, the overload `JsonDocument doc(&allocator);`.
   - Keep `checkResultName` and `lastInstallResultName`.
@@ -249,7 +249,7 @@ memory gives `false`. The release build succeeds, with flash and RAM reported.
   The text sources keep their guarantees (data-model.md "Text sources": error texts, release
   versions, times, running version). T009–T011 pass. Commit with T012 as
   `feat: build /ota/status with ArduinoJson`.
-- [ ] T014 [US1] In `lib/LightWebServer/LightWebServer.cpp`, update the comment above the
+- [X] T014 [US1] In `lib/LightWebServer/LightWebServer.cpp`, update the comment above the
   `/ota/status` buffer (around lines 104–110). It now says:
   - the body is built by the `OtaStatusJson` formatter with ArduinoJson;
   - the buffer has a plain size, guarded by a test of the longest reply;
@@ -257,7 +257,7 @@ memory gives `false`. The release build succeeds, with flash and RAM reported.
 
   The code is unchanged, and the 503 path uses the same formatter. The `static` buffer grows
   from 786 to 1,024 B: note it for T016's RAM figure. Commit as `docs:`.
-- [ ] T015 [P] [US1] In `specs/002-ota-check-observability/contracts/ota-status.md`, add a
+- [X] T015 [P] [US1] In `specs/002-ota-check-observability/contracts/ota-status.md`, add a
   short note under "Body":
   - since feature 005 the body is built with ArduinoJson;
   - it has `\r\n` line endings, and `waitingUpdate` spreads over several lines;
@@ -268,7 +268,7 @@ memory gives `false`. The release build succeeds, with flash and RAM reported.
 
 ### PR 1 evidence
 
-- [ ] T016 [US1] PR 1, per [quickstart.md](quickstart.md) §1–§3:
+- [X] T016 [US1] PR 1, per [quickstart.md](quickstart.md) §1–§3:
   1. Run `pio test -e native`: record the count against T001, and that there are no warnings.
   2. Run `PLATFORMIO_BUILD_FLAGS="-Wall -Wextra" pio test -e native`: record that `lib/`,
      `test/` and ArduinoJson produce no warning (SC-007).
@@ -282,6 +282,19 @@ memory gives `false`. The release build succeeds, with flash and RAM reported.
 
   Then push and open PR 1 with the evidence template: what was run, and what wasn't (no
   on-device memory check yet: US4). Report to the owner that it's ready.
+
+  **Result (2026-12-27, branch at `abf5cb3`):**
+  - Native test: 432 test cases, 432 passed, exit 0, 0 warnings (T001: 416).
+  - Native test with `-Wall -Wextra`: 432 passed, 0 warnings.
+  - Firmware build (`FIRMWARE_VERSION=0.7.0`, release): flash **526,925 B** (50.4 %),
+    **+6,348 B** against T001; RAM **41,624 B** (50.8 %), **+108 B**. Only the existing
+    PubSubClient warning.
+  - `actionlint`: exit 0.
+  - SC-001 grep: no `snprintf`, `FORMAT` or `writeUnsigned` left in `lib/OtaStatusJson/`. One
+    `MAX_` remains: `MAX_CURRENT_LENGTH = 64`, kept as the running version length the buffer
+    guarantees (data-model.md `Formatter.Kept` allows it); it feeds no size sum.
+  - Longest reply: 768 B plus `'\0'`, in the 1,024 B buffer (scratch host program).
+  - Board upload: not done.
 
 **Checkpoint**: User Story 1 is complete and releasable on its own: `/ota/status` has no
 hand-written JSON.
