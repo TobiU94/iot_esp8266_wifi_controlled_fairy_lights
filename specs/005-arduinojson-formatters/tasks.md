@@ -648,6 +648,36 @@ that order.
   Record all values, with times in UTC and German time, in this file, labeled as on-device
   check and OTA update.
 
+  **Partial result (on-device check, 2026-12-27, 18:31–18:58 UTC, 19:31–19:58 German time):
+  steps 1–6 pass, step 7 (OTA install) fails twice; T042 stays open.**
+  - Measurement build: release environment, `FIRMWARE_VERSION=0.6.0
+    PLATFORMIO_BUILD_FLAGS="-D SERIAL_DEBUG"`, `develop` at `d3f695f`, flash 531,829 B, flashed
+    by USB to `/dev/ttyUSB1` (MAC bc:dd:c2:7a:d6:11), hash verified. Internet blocked in the
+    FRITZ!Box; the first update check failed (`connection failed`), as intended.
+  - Before: announce after start, free 32,888 B, largest block 32,720 B; first JSON replies,
+    free 32,400–32,440 B, largest block 26,448 B (a one-off dip, gone at the next reply).
+  - HTTP load: 200 requests each to `/ota/status`, `/wifi/status`, `/ha/status` (18:34:22–
+    18:35:08 UTC), all answered (200, or 503 for `/ota/status` without internet). Over the 600
+    replies: free 32,320–32,464 B, largest block 26,432–32,120 B; after the load 32,440 B and
+    32,080 B.
+  - Broker restarts (owner, 18:40–18:50 UTC): 11 reconnects. Each `Connected` announce: free
+    32,016–32,040 B, largest block **31,568 B every time**; each `HA restarted` announce: free
+    32,688–32,712 B, largest block **32,216 B every time**. No drift; no "discovery config not
+    sent" line.
+  - After: `/ota/status` free 32,400 B, largest block 26,640 B once (one-off, like before),
+    then 31,960–32,064 B over the next five replies. `/`, `/on`, `/off` work.
+  - Memory criteria (SC-005): met. The largest block stays within 1 KB of before and above
+    20 KB, with no downward drift.
+  - Step 7, real install: internet unblocked without a restart; `POST /ota/check-now` at
+    18:54:13 and 18:57:21 UTC. Each time `version.txt: ok`, then `Update failed: Wrong HTTP
+    Code` about 3 s later; the lamp stays on `0.6.0` and `/ota/status` reports
+    `lastInstall: failed`. The TLS connection was made (a reply came), with a largest block of
+    about 32 KB before. GitHub's chain for `firmware.bin` (checked with curl): two redirects,
+    the last to `release-assets.githubusercontent.com` with a signed URL of about 900
+    characters; curl gets `200`. The exact code the lamp received isn't logged. The update
+    code is unchanged by feature 005 (`lib/Esp8266Ota/`, last changed in `61e1865`).
+    **Stopped and reported to the owner, as this task requires.**
+
   Pass: the largest free block is within 1 KB of before and at least 20 KB, with no drift
   across the announces; the lamp still switches; the install succeeds (SC-005). **If it fails,
   stop and report to the owner.** The fallback, a static-buffer allocator, is a new decision
