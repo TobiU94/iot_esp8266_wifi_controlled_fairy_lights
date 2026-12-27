@@ -164,3 +164,9 @@ bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size
 
     return length >= 0 && static_cast<std::size_t>(length) < size;
 }
+
+bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size,
+                         ArduinoJson::Allocator &)
+{
+    return formatOtaStatusJson(status, buffer, size);
+}

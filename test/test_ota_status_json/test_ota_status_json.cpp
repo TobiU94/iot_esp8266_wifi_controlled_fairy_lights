@@ -6,6 +6,7 @@
 #include <gmock/gmock.h>
 
 #include "../support/JsonEquivalence.h"
+#include "../support/LimitedAllocator.h"
 #include "OtaStatusJson.h"
 #include "OtaUpdater.h"
 #include "ReleaseVersion.h"
@@ -298,39 +299,143 @@ TEST(OtaStatusJsonTest, WaitingUpdateCarriesItsVersion)
 
 // ---- Size: every reply fits the buffer the web server provides --------------
 
-TEST(OtaStatusJsonTest, LargestReplyFits)
+namespace
 {
     // Every field at its longest: the running version at the limit the
     // buffer guarantees, a 32-character release version, 64-character error
     // texts (as OtaUpdater limits them) and the largest integers.
-    OtaStatus status = makeStatus(std::string(OtaStatusJson::MAX_CURRENT_LENGTH, '9'),
-                                  std::string(ReleaseVersion::MAX_LENGTH, '1'), true, true, false);
-    status.lastCheck.result = CheckResult::InvalidVersion; // longest check result name
-    status.lastCheck.error = std::string(MAX_REPORTED_ERROR_LENGTH, 'e');
-    status.lastCheck.consecutiveFailures = UINT32_MAX;
+    OtaStatus largestStatus()
+    {
+        OtaStatus status = makeStatus(std::string(OtaStatusJson::MAX_CURRENT_LENGTH, '9'),
+                                      std::string(ReleaseVersion::MAX_LENGTH, '1'), true, true, false);
+        status.lastCheck.result = CheckResult::InvalidVersion; // longest check result name
+        status.lastCheck.error = std::string(MAX_REPORTED_ERROR_LENGTH, 'e');
+        status.lastCheck.consecutiveFailures = UINT32_MAX;
+        status.lastCheck.age = ago(UINT64_MAX);
+        status.lastCheck.age.atKnown = true;
+        status.lastCheck.age.atEpochSeconds = 253402300799; // 9999-12-31T23:59:59Z
+        status.lastInstall.result = LastInstallResult::Failed;
+        status.lastInstall.error = std::string(MAX_REPORTED_ERROR_LENGTH, 'e');
+        status.lastInstall.age = ago(UINT64_MAX);
+        status.lastInstall.age.atKnown = true;
+        status.lastInstall.age.atEpochSeconds = 253402300799;
+        status.nextCheckInSeconds = UINT32_MAX;
+        status.waitingUpdate.waiting = true;
+        status.waitingUpdate.version = std::string(ReleaseVersion::MAX_LENGTH, '2');
+        return status;
+    }
+
+    // Length of the reply without its '\0', from a buffer far larger than
+    // any reply.
+    std::size_t replyLength(const OtaStatus &status)
+    {
+        char big[8 * OtaStatusJson::BUFFER_SIZE];
+        EXPECT_TRUE(formatOtaStatusJson(status, big, sizeof(big)));
+        return strlen(big);
+    }
+}
+
+// ---- Layout (specs/005-arduinojson-formatters/contracts/json-outputs.md) ---
+
+TEST(OtaStatusJsonTest, MatchesTheNewLayoutExactly)
+{
+    // Every field set: \r\n line endings, two-space indent, ": " after each
+    // key, and waitingUpdate over three lines. No line ending after the
+    // closing brace.
+    OtaStatus status = makeStatus("0.4.0", "0.5.0", true, true, true);
+    status.lastCheck.result = CheckResult::FetchFailed;
+    status.lastCheck.error = "connection refused";
+    status.lastCheck.consecutiveFailures = 3;
     status.lastCheck.age = ago(UINT64_MAX);
     status.lastCheck.age.atKnown = true;
-    status.lastCheck.age.atEpochSeconds = 253402300799; // 9999-12-31T23:59:59Z
+    status.lastCheck.age.atEpochSeconds = 1797182455; // 2026-12-13T17:20:55Z
     status.lastInstall.result = LastInstallResult::Failed;
-    status.lastInstall.error = std::string(MAX_REPORTED_ERROR_LENGTH, 'e');
-    status.lastInstall.age = ago(UINT64_MAX);
+    status.lastInstall.error = "File Not Found (404)";
+    status.lastInstall.age = ago(3600);
     status.lastInstall.age.atKnown = true;
-    status.lastInstall.age.atEpochSeconds = 253402300799;
-    status.nextCheckInSeconds = UINT32_MAX;
+    status.lastInstall.age.atEpochSeconds = 1797178863; // 2026-12-13T16:21:03Z
+    status.nextCheckInSeconds = 86388;
     status.waitingUpdate.waiting = true;
-    status.waitingUpdate.version = std::string(ReleaseVersion::MAX_LENGTH, '2');
+    status.waitingUpdate.version = "0.5.0";
+
+    EXPECT_EQ(format(status),
+              "{\r\n"
+              "  \"current\": \"0.4.0\",\r\n"
+              "  \"available\": \"0.5.0\",\r\n"
+              "  \"availableValid\": true,\r\n"
+              "  \"updateAvailable\": true,\r\n"
+              "  \"lastCheck\": {\r\n"
+              "    \"result\": \"fetchFailed\",\r\n"
+              "    \"error\": \"connection refused\",\r\n"
+              "    \"consecutiveFailures\": 3,\r\n"
+              "    \"agoSeconds\": 18446744073709551615,\r\n"
+              "    \"at\": \"2026-12-13T17:20:55Z\"\r\n"
+              "  },\r\n"
+              "  \"lastInstall\": {\r\n"
+              "    \"result\": \"failed\",\r\n"
+              "    \"error\": \"File Not Found (404)\",\r\n"
+              "    \"agoSeconds\": 3600,\r\n"
+              "    \"at\": \"2026-12-13T16:21:03Z\"\r\n"
+              "  },\r\n"
+              "  \"nextCheckInSeconds\": 86388,\r\n"
+              "  \"waitingUpdate\": {\r\n"
+              "    \"version\": \"0.5.0\"\r\n"
+              "  }\r\n"
+              "}");
+}
+
+// ---- Text in the running version (spec 005 Edge Cases) ---------------------
+
+TEST(OtaStatusJsonTest, QuotesAndBackslashesInTheRunningVersionAreEscaped)
+{
+    const OtaStatus status = makeStatus("1.0\"x\\y", "0.5.0", true, true, true);
+
+    expectBody(format(status),
+               "{\"current\": \"1.0\\\"x\\\\y\", \"available\": \"0.5.0\", \"availableValid\": true,"
+               " \"updateAvailable\": true,"
+               " \"lastCheck\": {\"result\": \"none\", \"error\": null, \"consecutiveFailures\": 0,"
+               " \"agoSeconds\": null, \"at\": null},"
+               " \"lastInstall\": {\"result\": \"none\", \"error\": null, \"agoSeconds\": null, \"at\": null},"
+               " \"nextCheckInSeconds\": 0, \"waitingUpdate\": null}");
+}
+
+TEST(OtaStatusJsonTest, EmptyRunningVersionIsWrittenAsEmptyString)
+{
+    const OtaStatus status = makeStatus("", "0.5.0", true, true, true);
+
+    EXPECT_EQ(compactJson(format(status)).rfind("{\"current\":\"\",", 0), 0u);
+}
+
+// ---- Size: every reply fits the buffer the web server provides --------------
+
+TEST(OtaStatusJsonTest, LargestReplyFits)
+{
+    const OtaStatus status = largestStatus();
     // FetchFailed carries the error, so check that case too.
     OtaStatus failedFetch = status;
     failedFetch.lastCheck.result = CheckResult::FetchFailed;
 
     char buffer[OtaStatusJson::BUFFER_SIZE];
     ASSERT_TRUE(formatOtaStatusJson(status, buffer, sizeof(buffer)));
-    EXPECT_NE(nullptr, strstr(buffer, "\"agoSeconds\": 18446744073709551615"));
-    EXPECT_NE(nullptr, strstr(buffer, "\"consecutiveFailures\": 4294967295"));
-    EXPECT_NE(nullptr, strstr(buffer, "\"nextCheckInSeconds\": 4294967295,"));
-    EXPECT_NE(nullptr, strstr(buffer, "\"at\": \"9999-12-31T23:59:59Z\""));
-    EXPECT_NE(nullptr, strstr(buffer, ("\"waitingUpdate\": {\"version\": \"" + status.waitingUpdate.version + "\"}").c_str()));
+    const std::string compact = compactJson(buffer);
+    EXPECT_NE(std::string::npos, compact.find("\"agoSeconds\":18446744073709551615"));
+    EXPECT_NE(std::string::npos, compact.find("\"consecutiveFailures\":4294967295"));
+    EXPECT_NE(std::string::npos, compact.find("\"nextCheckInSeconds\":4294967295,"));
+    EXPECT_NE(std::string::npos, compact.find("\"at\":\"9999-12-31T23:59:59Z\""));
+    EXPECT_NE(std::string::npos,
+              compact.find("\"waitingUpdate\":{\"version\":\"" + status.waitingUpdate.version + "\"}"));
     ASSERT_TRUE(formatOtaStatusJson(failedFetch, buffer, sizeof(buffer)));
+}
+
+TEST(OtaStatusJsonTest, BufferOneByteTooSmallFails)
+{
+    // No room for the '\0': the reply must not be reported as written.
+    const OtaStatus status = largestStatus();
+    const std::size_t length = replyLength(status);
+
+    std::string buffer(length + 1, 'x');
+    EXPECT_TRUE(formatOtaStatusJson(status, &buffer[0], length + 1));
+    EXPECT_FALSE(formatOtaStatusJson(status, &buffer[0], length));
 }
 
 TEST(OtaStatusJsonTest, RunningVersionFarTooLongDoesNotFit)
@@ -342,4 +447,36 @@ TEST(OtaStatusJsonTest, RunningVersionFarTooLongDoesNotFit)
 
     char buffer[OtaStatusJson::BUFFER_SIZE];
     EXPECT_FALSE(formatOtaStatusJson(status, buffer, sizeof(buffer)));
+}
+
+// ---- Memory (specs/005-arduinojson-formatters research R3) -----------------
+
+TEST(OtaStatusJsonTest, RunningOutOfMemoryFails)
+{
+    // Too little memory for the document: never a partial reply reported as
+    // written, even though the buffer is large enough.
+    LimitedAllocator allocator(64);
+    char buffer[OtaStatusJson::BUFFER_SIZE];
+
+    EXPECT_FALSE(formatOtaStatusJson(largestStatus(), buffer, sizeof(buffer), allocator));
+    EXPECT_GT(allocator.refusedRequests(), 0u);
+}
+
+TEST(OtaStatusJsonTest, EnoughMemorySucceeds)
+{
+    LimitedAllocator allocator(64 * 1024);
+    char buffer[OtaStatusJson::BUFFER_SIZE];
+
+    ASSERT_TRUE(formatOtaStatusJson(largestStatus(), buffer, sizeof(buffer), allocator));
+    EXPECT_EQ(std::string(buffer), format(largestStatus()));
+}
+
+TEST(OtaStatusJsonTest, WorksWithoutAnAllocator)
+{
+    // The form LightWebServer calls: the library's normal memory.
+    const OtaStatus status = makeStatus("0.4.0", "0.5.0", true, true, true);
+    char buffer[OtaStatusJson::BUFFER_SIZE];
+
+    ASSERT_TRUE(formatOtaStatusJson(status, buffer, sizeof(buffer)));
+    expectBody(buffer, body("\"0.5.0\"", "true", "true", NO_CHECK, NO_INSTALL));
 }

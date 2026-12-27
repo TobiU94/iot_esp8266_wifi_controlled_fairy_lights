@@ -2,6 +2,8 @@
 
 #include <cstddef> // for std::size_t
 
+#include <ArduinoJson.h>
+
 #include "OtaUpdater.h"
 #include "ReleaseVersion.h"
 #include "UtcTime.h"
@@ -77,3 +79,9 @@ namespace OtaStatusJson
 // Writes the JSON body into `buffer` and returns true. Returns false if it
 // does not fit into `size` bytes; the buffer content is then unspecified.
 bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size);
+
+// The same, with the document's memory taken from `allocator`. For tests,
+// which use it to make memory run out (specs/005-arduinojson-formatters
+// research R3).
+bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size,
+                         ArduinoJson::Allocator &allocator);
