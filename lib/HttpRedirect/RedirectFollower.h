@@ -13,9 +13,10 @@ bool isRedirectStatus(int status);
 
 struct UrlResolution
 {
-    // True if a response that doesn't redirect was reached; then url is the
-    // URL that gave it and status its code (which may still be an error such
-    // as 404). False if the chain broke; then error says why.
+    // True if a response that doesn't redirect was reached, or a URL on a
+    // host that isn't followed; then url is that URL and status the code it
+    // answered with (which may still be an error such as 404), or 0 if it
+    // wasn't requested. False if the chain broke; then error says why.
     bool ok = false;
     std::string url;
     int status = 0;
@@ -26,6 +27,9 @@ struct UrlResolution
 };
 
 // Follows the redirects from url, one response head at a time, and returns
-// the URL that finally answers without a redirect.
+// the URL that finally answers without a redirect. If followedHost isn't
+// empty, only that host's responses are read (the host is compared without
+// case); the first URL on another host is returned unrequested, with status
+// 0, for the caller's HTTP client to request and to follow on from.
 UrlResolution resolveFinalUrl(IResponseHeadSource &source, const std::string &url,
-                              int maxRedirects = MAX_REDIRECTS);
+                              int maxRedirects = MAX_REDIRECTS, const std::string &followedHost = "");

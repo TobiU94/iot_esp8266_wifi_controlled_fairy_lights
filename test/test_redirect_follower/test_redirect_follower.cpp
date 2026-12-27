@@ -140,6 +140,67 @@ TEST_F(RedirectFollowerTest, ErrorsNeverContainAUrl)
     EXPECT_EQ(resolution.error.find("://"), std::string::npos);
 }
 
+// Only github.com's redirects carry the 4 KB header; a URL on another host
+// is left to the HTTP client, which saves a TLS session on the lamp, the one
+// that most often ran out of memory (2026-12-27).
+TEST_F(RedirectFollowerTest, StopsBeforeAnotherHostWithoutRequestingIt)
+{
+    InSequence order;
+    EXPECT_CALL(source, fetchHead(START))
+        .WillOnce(Return(HeadReturns(302, "/owner/repo/releases/download/v0.7.0/firmware.bin")));
+    EXPECT_CALL(source, fetchHead(TAGGED)).WillOnce(Return(HeadReturns(302, SIGNED)));
+
+    const UrlResolution resolution = resolveFinalUrl(source, START, MAX_REDIRECTS, "github.com");
+
+    EXPECT_TRUE(resolution.ok);
+    EXPECT_EQ(resolution.url, SIGNED);
+    EXPECT_EQ(resolution.status, 0);
+    EXPECT_EQ(resolution.redirects, 2);
+    EXPECT_EQ(resolution.error, "");
+}
+
+TEST_F(RedirectFollowerTest, StartOnAnotherHostSendsNoRequest)
+{
+    const UrlResolution resolution = resolveFinalUrl(source, SIGNED, MAX_REDIRECTS, "github.com");
+
+    EXPECT_TRUE(resolution.ok);
+    EXPECT_EQ(resolution.url, SIGNED);
+    EXPECT_EQ(resolution.status, 0);
+    EXPECT_EQ(resolution.redirects, 0);
+}
+
+TEST_F(RedirectFollowerTest, FollowedHostIsComparedWithoutCase)
+{
+    const std::string mixedCase = "https://GitHub.com/owner/repo/releases/latest/download/firmware.bin";
+    EXPECT_CALL(source, fetchHead(mixedCase)).WillOnce(Return(HeadReturns(200)));
+
+    const UrlResolution resolution = resolveFinalUrl(source, mixedCase, MAX_REDIRECTS, "github.com");
+
+    EXPECT_TRUE(resolution.ok);
+    EXPECT_EQ(resolution.status, 200);
+}
+
+TEST_F(RedirectFollowerTest, FollowedHostAnswerWithoutRedirectIsFinal)
+{
+    EXPECT_CALL(source, fetchHead(START)).WillOnce(Return(HeadReturns(404)));
+
+    const UrlResolution resolution = resolveFinalUrl(source, START, MAX_REDIRECTS, "github.com");
+
+    EXPECT_TRUE(resolution.ok);
+    EXPECT_EQ(resolution.status, 404);
+    EXPECT_EQ(resolution.url, START);
+}
+
+TEST_F(RedirectFollowerTest, HostThatOnlyEndsLikeTheFollowedOneIsNotFollowed)
+{
+    const std::string lookalike = "https://notgithub.com/owner/repo/firmware.bin";
+
+    const UrlResolution resolution = resolveFinalUrl(source, lookalike, MAX_REDIRECTS, "github.com");
+
+    EXPECT_TRUE(resolution.ok);
+    EXPECT_EQ(resolution.status, 0);
+}
+
 class RedirectStatusTest : public TestWithParam<int>
 {
 };

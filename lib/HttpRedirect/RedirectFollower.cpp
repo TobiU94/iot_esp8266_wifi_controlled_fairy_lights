@@ -23,8 +23,10 @@ bool isRedirectStatus(int status)
     return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
 }
 
-UrlResolution resolveFinalUrl(IResponseHeadSource &source, const std::string &url, int maxRedirects)
+UrlResolution resolveFinalUrl(IResponseHeadSource &source, const std::string &url, int maxRedirects,
+                              const std::string &followedHost)
 {
+    (void)followedHost; // TODO(ota-update-failure): stop before another host
     HttpsUrl parts;
     if (!parseHttpsUrl(url, parts))
     {
