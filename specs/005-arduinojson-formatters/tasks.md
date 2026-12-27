@@ -311,16 +311,16 @@ that can't be built is reported in the log.
 unchanged (one deleted), and `test_build_info` and `test_ha_link` pass. Home Assistant still
 shows the lamp (quickstart §4, if a board upload is done).
 
-- [ ] T017 [US2] After PR 1 is merged, branch `feature/005-arduinojson-formatters-discovery`
+- [X] T017 [US2] After PR 1 is merged, branch `feature/005-arduinojson-formatters-discovery`
   from an up-to-date `develop`.
 
 ### Build-time version check
 
-- [ ] T018 [US2] In `include/BuildInfo.h`, declare
+- [X] T018 [US2] In `include/BuildInfo.h`, declare
   `constexpr bool hasNoControlCharacters(const char *text)`, returning `true` for now, without
   logic (data-model.md "Text sources", running version, research R6). Don't add a
   `static_assert` yet.
-- [ ] T019 [US2] Create the suite `test/test_build_info/test_build_info.cpp`, which tests the
+- [X] T019 [US2] Create the suite `test/test_build_info/test_build_info.cpp`, which tests the
   function at run time (`EXPECT_*`), and at compile time for the `true` cases only
   (`static_assert`, so the suite still compiles while the function is a stub):
 
@@ -332,7 +332,7 @@ shows the lamp (quickstart §4, if a board upload is done).
 
   It must **fail** on the `false` cases. This is US2's first failing test for the rule that
   replaces the version's `?` replacement. Commit T018 and T019 as `test:`.
-- [ ] T020 [US2] Implement `hasNoControlCharacters` in `include/BuildInfo.h` (a loop that is
+- [X] T020 [US2] Implement `hasNoControlCharacters` in `include/BuildInfo.h` (a loop that is
   valid in a `constexpr` function under C++17). Add `static_assert`s for the `false` cases to
   T019's suite. Add `static_assert(hasNoControlCharacters(FIRMWARE_VERSION), "...")` next to
   the `FIRMWARE_VERSION` fallback, with a message that names spec 005 research R6.
@@ -344,9 +344,9 @@ shows the lamp (quickstart §4, if a board upload is done).
 
 ### Config failure reported (research R10)
 
-- [ ] T021 [US2] In `lib/HaLink/HaLink.h`, add `bool configSent = true;` to `LinkEvent`, with a
+- [X] T021 [US2] In `lib/HaLink/HaLink.h`, add `bool configSent = true;` to `LinkEvent`, with a
   comment (data-model.md `LinkEvent.configSent`). No logic yet.
-- [ ] T022 [US2] In `test/test_ha_link/`, add `ConfigThatCannotBeBuiltIsReported`: a link
+- [X] T022 [US2] In `test/test_ha_link/`, add `ConfigThatCannotBeBuiltIsReported`: a link
   whose running version has 65 characters, which `formatDiscoveryConfig` rejects already
   today. On connect, expect:
   - a `Connected` event with `configSent == false`;
@@ -355,11 +355,11 @@ shows the lamp (quickstart §4, if a board upload is done).
   Add the matching case for `Reannounced` (HA's status topic back online), and a check that a
   normal connect gives `configSent == true`. The `false` cases **fail**, since the field is
   never set. Use the suite's existing `StrictMock` style. Commit T021 and T022 as `test:`.
-- [ ] T023 [US2] In `lib/HaLink/HaLink.cpp`, let `announce()` return whether the config was
+- [X] T023 [US2] In `lib/HaLink/HaLink.cpp`, let `announce()` return whether the config was
   published, and set `configSent` from it on the `Connected` and `Reannounced` events. No new
   event type, no use of `_held`; the event order stays as it is. T022 passes; every other
   `test_ha_link` test passes unchanged.
-- [ ] T024 [US2] In `src/main.cpp` `logHaEvent`, write one line when a `Connected` or
+- [X] T024 [US2] In `src/main.cpp` `logHaEvent`, write one line when a `Connected` or
   `Reannounced` event has `configSent == false`, for example
   `HA: discovery config not sent (could not be built)`, in the style of the existing HA log
   lines. Check the release and debug builds. Commit T023 and T024 as
@@ -367,10 +367,10 @@ shows the lamp (quickstart §4, if a board upload is done).
 
 ### Discovery config with the library
 
-- [ ] T025 [US2] In `lib/HaLink/HaMessages.h` and `.cpp`, declare the test overload of
+- [X] T025 [US2] In `lib/HaLink/HaMessages.h` and `.cpp`, declare the test overload of
   `formatDiscoveryConfig` with a last parameter `ArduinoJson::Allocator &allocator`
   (data-model.md `Formatter.Signature`). For now it ignores the allocator.
-- [ ] T026 [US2] In `test/test_ha_messages/test_ha_messages.cpp`:
+- [X] T026 [US2] In `test/test_ha_messages/test_ha_messages.cpp`:
   - Remove `ReplacesControlCharactersInTheVersion`. Leave a one-line comment in its place:
     control characters in the version are now ruled out at build time (`include/BuildInfo.h`,
     research R6; spec SC-007's exception).
@@ -382,7 +382,7 @@ shows the lamp (quickstart §4, if a board upload is done).
     `BufferStaysBelowTheResearchEstimate`.
 
   `RunningOutOfMemoryFails` **fails** until T028. Commit T025 and T026 as `test:`.
-- [ ] T027 [US2] In `lib/HaLink/HaMessages.h`:
+- [X] T027 [US2] In `lib/HaLink/HaMessages.h`:
   - Remove `CONFIG_FORMAT`.
   - Set `CONFIG_BUFFER_SIZE = 512`, a plain value (data-model.md `Formatter.Reply buffers`).
   - Keep `VERSION_MAX` and `ADDRESS_MAX`: they are validation (data-model.md `Formatter.Kept`).
@@ -390,7 +390,7 @@ shows the lamp (quickstart §4, if a board upload is done).
     function comment. Say that `"` and `\` are escaped by the library, and that the version
     must contain no control characters, which the build checks for the built-in one
     (`include/BuildInfo.h`; research R6, analysis L5).
-- [ ] T028 [US2] Rewrite `HaMessages::formatDiscoveryConfig` in `lib/HaLink/HaMessages.cpp`
+- [X] T028 [US2] Rewrite `HaMessages::formatDiscoveryConfig` in `lib/HaLink/HaMessages.cpp`
   with a local `JsonDocument`, shaped like T013 (one internal function, two public forms).
   - Use the keys in today's order: `~`, `name` (`nullptr`), `uniq_id`, `cmd_t`, `stat_t`,
     `avty_t`, `ic`, then `dev` with `ids` (an array of one), `name`, `mf`, `mdl`, `sw`, `cu`.
@@ -403,7 +403,7 @@ shows the lamp (quickstart §4, if a board upload is done).
   `feat: build the HA discovery config with ArduinoJson`. The message says: the bytes are
   unchanged for every version the build allows; control characters in the version are no
   longer replaced at run time but ruled out at build time (research R6, analysis C2).
-- [ ] T029 [US2] In `lib/Esp8266Ha/Esp8266BrokerClient.h` (around line 44), replace the summed
+- [X] T029 [US2] In `lib/Esp8266Ha/Esp8266BrokerClient.h` (around line 44), replace the summed
   `BUFFER_SIZE` with the plain value `576` (data-model.md `Esp8266BrokerClient.BUFFER_SIZE`,
   research R11). Next to it, add a `static_assert` that `BUFFER_SIZE` is at least
   `HaMessages::CONFIG_BUFFER_SIZE + MQTT_MAX_HEADER_SIZE + 2` plus the config topic's size,
@@ -412,7 +412,7 @@ shows the lamp (quickstart §4, if a board upload is done).
     `BUFFER_SIZE = 500` (then revert).
   - Commit as `refactor: give the MQTT buffer its own size` (the buffer grows by 7 B; no
     behavior changes).
-- [ ] T030 [P] [US2] In `specs/003-home-assistant-integration/contracts/mqtt-topics.md`, add a
+- [X] T030 [P] [US2] In `specs/003-home-assistant-integration/contracts/mqtt-topics.md`, add a
   short note to the discovery config section:
   - since feature 005 it is built with ArduinoJson, byte for byte unchanged;
   - control characters in the version are ruled out at build time;
@@ -420,7 +420,7 @@ shows the lamp (quickstart §4, if a board upload is done).
   - see `specs/005-arduinojson-formatters/contracts/json-outputs.md` (FR-014).
 
   Commit as `docs:`.
-- [ ] T031 [US2] PR 2 evidence (quickstart §1, §2, and §4 if uploaded):
+- [X] T031 [US2] PR 2 evidence (quickstart §1, §2, and §4 if uploaded):
   1. Native tests, with the count and no warnings; the `-Wall -Wextra` run.
   2. Release build: flash and RAM against T016 and T001.
   3. `actionlint`.
@@ -432,6 +432,29 @@ shows the lamp (quickstart §4, if a board upload is done).
 
   Then push and open PR 2. Its description names the adapter changes (`Esp8266BrokerClient`,
   `src/main.cpp`) and how they were verified (plan, adapter records).
+
+  **Result (2026-12-27, branch at `54e8151`):**
+  - Branch: stacked on PR 1's branch (`feature/005-arduinojson-formatters`, PR #95, not yet
+    merged), not on `develop`, at the owner's request; PR 2 targets PR 1's branch and is
+    retargeted to `develop` once #95 is merged (T017).
+  - Native test: 442 test cases, 442 passed, exit 0, 0 warnings (T016: 432; +5
+    `test_build_info`, +3 `test_ha_link`, +3 and −1 `test_ha_messages`).
+  - Native test with `-Wall -Wextra`: 442 passed, 0 warnings.
+  - Firmware build (`FIRMWARE_VERSION=0.7.0`, release): flash **529,509 B** (50.7 %),
+    **+2,584 B** against T016 and **+8,932 B** against T001; RAM **41,540 B** (50.7 %),
+    **−84 B** against T016 and **+24 B** against T001. Only the existing PubSubClient warning.
+  - Build-time check: the release build with an empty `FIRMWARE_VERSION` and with `0.7.0`, and
+    the debug build, compile. `g++ -fsyntax-only` with `FIRMWARE_VERSION` `"1.0\n"` and
+    `"1.0\x01"` stops at the `static_assert`. (Through `pio run`, `FIRMWARE_VERSION='1.0\n'`
+    arrives as a backslash and an `n`, two printable characters, so that build passes.)
+  - MQTT buffer: `BUFFER_SIZE = 500` stops the build at the new `static_assert`; 576 compiles
+    (lower bound now 571).
+  - Longest discovery config: 497 B plus `'\0'`, in the 512 B buffer (scratch host program).
+  - `actionlint`: exit 0.
+  - SC-001 grep: no `CONFIG_FORMAT`, escape loop or JSON `snprintf` left in
+    `lib/HaLink/HaMessages.*`. The `snprintf`s that remain build topics, the topic base `~`
+    and the `cu` URL: plain text, not JSON.
+  - Board upload: not done (quickstart §4 runs in T041).
 
 **Checkpoint**: User Stories 1 and 2 are complete. Home Assistant sees identical bytes, and a
 config that can't be built is visible.
