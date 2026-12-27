@@ -2,6 +2,8 @@
 
 #include <cstddef> // for std::size_t
 
+#include <ArduinoJson.h>
+
 #include "HaLink.h"
 
 // Builds the body of GET /ha/status from a LinkStatus. Plain C++ without
@@ -44,3 +46,8 @@ namespace HaStatusJson
 // Writes the JSON body into `buffer` and returns true. Returns false if it
 // does not fit into `size` bytes; the buffer content is then unspecified.
 bool formatHaStatusJson(const LinkStatus &status, char *buffer, std::size_t size);
+
+// The same, taking the document's memory from `allocator`, so tests can make
+// it run out (specs/005-arduinojson-formatters research R3).
+bool formatHaStatusJson(const LinkStatus &status, char *buffer, std::size_t size,
+                        ArduinoJson::Allocator &allocator);

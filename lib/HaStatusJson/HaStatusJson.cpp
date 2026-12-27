@@ -133,3 +133,10 @@ bool formatHaStatusJson(const LinkStatus &status, char *buffer, std::size_t size
                                       reasonValue(status.reason), failures, connectedFor, lastUp, broker);
     return written >= 0 && static_cast<std::size_t>(written) < size;
 }
+
+bool formatHaStatusJson(const LinkStatus &status, char *buffer, std::size_t size,
+                        ArduinoJson::Allocator &allocator)
+{
+    (void)allocator; // not used yet
+    return formatHaStatusJson(status, buffer, size);
+}
