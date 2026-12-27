@@ -9,6 +9,7 @@
 #include "Esp8266ResponseHeadSource.h"
 #include "HttpsUrl.h"
 #include "RedirectFollower.h"
+#include "ota_config.h"
 #include "ReleaseVersion.h"
 
 namespace
@@ -124,7 +125,7 @@ VersionFetch Esp8266VersionSource::fetchOnce()
 bool Esp8266VersionSource::findFinalUrl(std::string &finalUrl, std::string &error)
 {
     Esp8266ResponseHeadSource heads(_timeoutMs);
-    UrlResolution target = resolveFinalUrl(heads, _versionUrl);
+    UrlResolution target = resolveFinalUrl(heads, _versionUrl, MAX_REDIRECTS, OtaConfig::REDIRECT_HOST);
     if (!target.ok)
     {
         error = target.error;
@@ -132,7 +133,8 @@ bool Esp8266VersionSource::findFinalUrl(std::string &finalUrl, std::string &erro
     }
     // Only the host: the final URL carries a signature.
     Serial.printf("version.txt: %d redirect(s) to %s\n", target.redirects, hostOf(target.url).c_str());
-    if (target.status != HTTP_CODE_OK)
+    // Status 0: the final host wasn't requested yet; the download does that.
+    if (target.status != 0 && target.status != HTTP_CODE_OK)
     {
         char status[sizeof("HTTP -2147483648")];
         snprintf(status, sizeof(status), "HTTP %d", target.status);

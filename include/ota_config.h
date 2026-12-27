@@ -17,6 +17,11 @@ struct OtaConfig
 {
     static constexpr const char *VERSION_URL = "https://github.com/TobiU94/iot_esp8266_wifi_controlled_fairy_lights/releases/latest/download/version.txt";
     static constexpr const char *FIRMWARE_URL = "https://github.com/TobiU94/iot_esp8266_wifi_controlled_fairy_lights/releases/latest/download/firmware.bin";
+    // The host whose redirects the lamp reads itself: their 4 KB header is
+    // more than the core's HTTP client can store. The first URL on another
+    // host goes to the HTTP client, which follows any further redirects
+    // (.specify/bugs/ota-update-failure).
+    static constexpr const char *REDIRECT_HOST = "github.com";
     static constexpr unsigned long CHECK_INTERVAL_MS = OTA_CHECK_INTERVAL_MS;
     static constexpr unsigned long RETRY_BASE_MS = OTA_RETRY_BASE_MS;
 

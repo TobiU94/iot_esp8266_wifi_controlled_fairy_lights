@@ -8,6 +8,7 @@
 #include "Esp8266ResponseHeadSource.h"
 #include "HttpsUrl.h"
 #include "RedirectFollower.h"
+#include "ota_config.h"
 
 Esp8266FirmwareInstaller::Esp8266FirmwareInstaller(uint32_t headTimeoutMs) : _headTimeoutMs(headTimeoutMs) {}
 
@@ -32,16 +33,16 @@ FirmwareInstallOutcome Esp8266FirmwareInstaller::install(const char *firmwareUrl
 bool Esp8266FirmwareInstaller::findFinalUrl(const char *firmwareUrl, std::string &finalUrl, std::string &error)
 {
     Esp8266ResponseHeadSource heads(_headTimeoutMs);
-    UrlResolution target = resolveFinalUrl(heads, firmwareUrl);
+    UrlResolution target = resolveFinalUrl(heads, firmwareUrl, MAX_REDIRECTS, OtaConfig::REDIRECT_HOST);
     if (!target.ok)
     {
         error = target.error;
         return false;
     }
     // Only the host: the final URL carries a signature.
-    Serial.printf("firmware.bin: %d redirect(s) to %s, HTTP %d\n", target.redirects,
-                  hostOf(target.url).c_str(), target.status);
-    if (target.status != 200)
+    Serial.printf("firmware.bin: %d redirect(s) to %s\n", target.redirects, hostOf(target.url).c_str());
+    // Status 0: the final host wasn't requested yet; the update does that.
+    if (target.status != 0 && target.status != 200)
     {
         error = "HTTP " + std::to_string(target.status);
         return false;

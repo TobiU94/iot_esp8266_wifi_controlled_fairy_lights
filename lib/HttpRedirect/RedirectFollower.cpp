@@ -1,5 +1,7 @@
 #include "RedirectFollower.h"
 
+#include <cctype>
+
 #include "HttpsUrl.h"
 
 namespace
@@ -16,6 +18,22 @@ namespace
     {
         return std::string(reason) + " (HTTP " + std::to_string(status) + ")";
     }
+
+    bool sameHost(const std::string &a, const std::string &b)
+    {
+        if (a.size() != b.size())
+        {
+            return false;
+        }
+        for (std::size_t i = 0; i < a.size(); ++i)
+        {
+            if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 }
 
 bool isRedirectStatus(int status)
@@ -26,7 +44,6 @@ bool isRedirectStatus(int status)
 UrlResolution resolveFinalUrl(IResponseHeadSource &source, const std::string &url, int maxRedirects,
                               const std::string &followedHost)
 {
-    (void)followedHost; // TODO(ota-update-failure): stop before another host
     HttpsUrl parts;
     if (!parseHttpsUrl(url, parts))
     {
@@ -37,6 +54,15 @@ UrlResolution resolveFinalUrl(IResponseHeadSource &source, const std::string &ur
     int redirects = 0;
     while (true)
     {
+        if (!followedHost.empty() && !sameHost(hostOf(current), followedHost))
+        {
+            UrlResolution resolution;
+            resolution.ok = true;
+            resolution.url = current;
+            resolution.redirects = redirects;
+            return resolution;
+        }
+
         const ResponseHead head = source.fetchHead(current);
         if (!head.ok)
         {
