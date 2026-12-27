@@ -101,7 +101,7 @@ Principle V).
     project's code.
 - [X] T002 Commit the spec documents `specs/005-arduinojson-formatters/` as
   `docs: specify feature 005 (retire the hand-written JSON formatting)`.
-- [ ] T003 Prepare and commit the assessment record `.specify/assessments/json-framework/`
+- [X] T003 Prepare and commit the assessment record `.specify/assessments/json-framework/`
   (intake, research, problem, concept, decision).
   - In its `research.md`, replace every scratch path (`/tmp/claude-1000/…`) with "a throwaway
     experiment, not kept", plus one sentence on what it did: `/ota/status` built with
@@ -111,7 +111,7 @@ Principle V).
   - Commit as `docs: record the json-framework assessment (go for ArduinoJson)`.
 
   The spec's Background cites it.
-- [ ] T004 In `platformio.ini`, add `bblanchon/ArduinoJson@7.4.3` to `lib_deps` of
+- [X] T004 In `platformio.ini`, add `bblanchon/ArduinoJson@7.4.3` to `lib_deps` of
   `env:nodemcuv2-base` and of `env:native`, each with a comment:
   - an exact pin, why it is used (the JSON formatters, spec 005);
   - that an update needs the on-device check of `specs/005-arduinojson-formatters/quickstart.md`
@@ -128,7 +128,7 @@ Principle V).
 
 **Purpose**: the shared test helpers (research R3, R7).
 
-- [ ] T005 Create `test/support/JsonEquivalence.h`, header-only, plain C++ with ArduinoJson.
+- [X] T005 Create `test/support/JsonEquivalence.h`, header-only, plain C++ with ArduinoJson.
   - `std::string compactJson(const std::string &json)` parses `json` with `deserializeJson`.
     On a parse error it reports a GoogleTest failure that names the error, and returns `""`.
     Otherwise it returns the compact form (`serializeJson`).
@@ -138,7 +138,7 @@ Principle V).
   Document at the top that:
   - this compares keys, key order, values, types and `null`, but not whitespace;
   - reading JSON in tests doesn't conflict with FR-015, which concerns the firmware.
-- [ ] T006 Create `test/support/LimitedAllocator.h`, header-only: a class derived from
+- [X] T006 Create `test/support/LimitedAllocator.h`, header-only: a class derived from
   `ArduinoJson::Allocator` that is constructed with a byte limit.
   - `allocate(n)` returns `nullptr` once the bytes handed out would exceed the limit;
     otherwise it uses `malloc` and adds `n` to its count.
@@ -148,7 +148,7 @@ Principle V).
 
   Document at the top why it exists (research R3: tests of the out-of-memory path) and why it
   isn't in `test/mocks/` (plan, Structure Decision).
-- [ ] T007 Create the suite `test/test_json_support/test_json_support.cpp`, which tests T005
+- [X] T007 Create the suite `test/test_json_support/test_json_support.cpp`, which tests T005
   and T006. Expected results:
 
   | Case | Expected |
