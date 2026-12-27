@@ -66,7 +66,7 @@ TEST(HttpsUrlTest, RejectsWhatTheLampCannotRequest)
     for (const char *url : {"http://host.example/a", "ftp://host.example/a", "https://", "https:///a",
                             "https://user:pw@host.example/a", "https://[::1]/a", "https://host.example:0/a",
                             "https://host.example:65536/a", "https://host.example:ab/a", "https://host.example:/a",
-                            "host.example/a", ""})
+                            "https://host.example/a b", "https://host.example/a\r\nX: y", "host.example/a", ""})
     {
         HttpsUrl parts;
         EXPECT_FALSE(parseHttpsUrl(url, parts)) << url;
