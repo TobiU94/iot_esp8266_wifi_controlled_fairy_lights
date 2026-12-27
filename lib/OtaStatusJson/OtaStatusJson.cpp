@@ -1,8 +1,8 @@
 #include "OtaStatusJson.h"
 
-#include <cstdint>
-#include <cstdio> // for snprintf
 #include <string>
+
+#include "UtcTime.h"
 
 namespace
 {
@@ -42,125 +42,111 @@ namespace
         return "none";
     }
 
-    // Writes `value` in decimal; out holds MAX_UINT64_DIGITS + 1 chars. Done
-    // by hand: the ESP8266's printf is not guaranteed to support %llu.
-    void writeUnsigned(uint64_t value, char (&out)[OtaStatusJson::MAX_UINT64_DIGITS + 1])
-    {
-        char digits[OtaStatusJson::MAX_UINT64_DIGITS];
-        std::size_t count = 0;
-        do
-        {
-            digits[count++] = static_cast<char>('0' + value % 10);
-            value /= 10;
-        } while (value != 0);
-
-        for (std::size_t i = 0; i < count; ++i)
-        {
-            out[i] = digits[count - 1 - i];
-        }
-        out[count] = '\0';
-    }
+    // The setters below take the member as the library hands it out
+    // (doc["key"]), so setting it creates the key; a JsonVariant made from a
+    // missing key would be null and create nothing.
 
     // An age in whole seconds, or null if there was no such event.
-    void writeAge(const EventAge &age, char (&out)[OtaStatusJson::MAX_UINT64_DIGITS + 1])
+    template <typename Field>
+    void setAge(Field field, const EventAge &age)
     {
         if (age.happened)
         {
-            writeUnsigned(age.agoSeconds, out);
+            field.set(age.agoSeconds);
         }
         else
         {
-            snprintf(out, sizeof(out), "null");
+            field.set(nullptr);
         }
     }
 
-    // The event's UTC time as a quoted ISO 8601 string, or null.
-    void writeAt(const EventAge &age, char (&out)[OtaStatusJson::MAX_QUOTED_AT_LENGTH + 1])
+    // The event's UTC time in ISO 8601, or null.
+    template <typename Field>
+    void setAt(Field field, const EventAge &age)
     {
         if (age.atKnown)
         {
             char iso[UtcTime::ISO_BUFFER_SIZE];
             UtcTime::formatIso(age.atEpochSeconds, iso);
-            snprintf(out, sizeof(out), "\"%s\"", iso);
+            field.set(static_cast<const char *>(iso)); // copied into the document
         }
         else
         {
-            snprintf(out, sizeof(out), "null");
+            field.set(nullptr);
         }
     }
 
-    // A quoted error text, or null. OtaUpdater limits error texts to
-    // MAX_REPORTED_ERROR_LENGTH printable ASCII characters without '"' and
-    // '\', so they need no JSON escaping.
-    void writeError(bool present, const std::string &error,
-                    char (&out)[OtaStatusJson::MAX_QUOTED_ERROR_LENGTH + 1])
+    // An error text, or null.
+    template <typename Field>
+    void setError(Field field, bool present, const std::string &error)
     {
         if (present)
         {
-            snprintf(out, sizeof(out), "\"%s\"", error.c_str());
+            field.set(error);
         }
         else
         {
-            snprintf(out, sizeof(out), "null");
+            field.set(nullptr);
         }
+    }
+
+    // Fills `doc` in the contract's key order and writes it into `buffer`.
+    bool build(const OtaStatus &status, JsonDocument &doc, char *buffer, std::size_t size)
+    {
+        doc["current"] = status.currentVersion;
+        if (status.availableValid)
+        {
+            doc["available"] = status.availableVersion;
+        }
+        else
+        {
+            doc["available"] = nullptr;
+        }
+        doc["availableValid"] = status.availableValid;
+        doc["updateAvailable"] = status.updateAvailable;
+
+        JsonObject check = doc["lastCheck"].to<JsonObject>();
+        check["result"] = checkResultName(status.lastCheck.result);
+        setError(check["error"], status.lastCheck.result == CheckResult::FetchFailed, status.lastCheck.error);
+        check["consecutiveFailures"] = status.lastCheck.consecutiveFailures;
+        setAge(check["agoSeconds"], status.lastCheck.age);
+        setAt(check["at"], status.lastCheck.age);
+
+        JsonObject install = doc["lastInstall"].to<JsonObject>();
+        install["result"] = lastInstallResultName(status.lastInstall.result);
+        setError(install["error"], status.lastInstall.result == LastInstallResult::Failed, status.lastInstall.error);
+        setAge(install["agoSeconds"], status.lastInstall.age);
+        setAt(install["at"], status.lastInstall.age);
+
+        doc["nextCheckInSeconds"] = status.nextCheckInSeconds;
+        if (status.waitingUpdate.waiting)
+        {
+            doc["waitingUpdate"]["version"] = status.waitingUpdate.version;
+        }
+        else
+        {
+            doc["waitingUpdate"] = nullptr;
+        }
+
+        // Never a partial reply (specs/005-arduinojson-formatters research R3).
+        if (doc.overflowed() || measureJsonPretty(doc) + 1 > size)
+        {
+            return false;
+        }
+        serializeJsonPretty(doc, buffer, size);
+        return true;
     }
 }
 
 bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size)
 {
-    using namespace OtaStatusJson;
+    JsonDocument doc;
+    return build(status, doc, buffer, size);
+}
 
-    // A valid release version is digits and dots only, so it needs no JSON
-    // escaping, and it is at most ReleaseVersion::MAX_LENGTH long.
-    char availableJson[MAX_QUOTED_VERSION_LENGTH + 1] = "null"; // + '\0'
-    if (status.availableValid)
-    {
-        snprintf(availableJson, sizeof(availableJson), "\"%s\"", status.availableVersion.c_str());
-    }
-
-    char checkErrorJson[MAX_QUOTED_ERROR_LENGTH + 1];
-    writeError(status.lastCheck.result == CheckResult::FetchFailed, status.lastCheck.error, checkErrorJson);
-    char checkFailuresJson[MAX_UINT64_DIGITS + 1];
-    writeUnsigned(status.lastCheck.consecutiveFailures, checkFailuresJson);
-    char checkAgeJson[MAX_UINT64_DIGITS + 1];
-    writeAge(status.lastCheck.age, checkAgeJson);
-    char checkAtJson[MAX_QUOTED_AT_LENGTH + 1];
-    writeAt(status.lastCheck.age, checkAtJson);
-
-    char installErrorJson[MAX_QUOTED_ERROR_LENGTH + 1];
-    writeError(status.lastInstall.result == LastInstallResult::Failed, status.lastInstall.error, installErrorJson);
-    char installAgeJson[MAX_UINT64_DIGITS + 1];
-    writeAge(status.lastInstall.age, installAgeJson);
-    char installAtJson[MAX_QUOTED_AT_LENGTH + 1];
-    writeAt(status.lastInstall.age, installAtJson);
-
-    char nextCheckJson[MAX_UINT64_DIGITS + 1];
-    writeUnsigned(status.nextCheckInSeconds, nextCheckJson);
-
-    // The waiting version is a valid release version (digits and dots, at
-    // most ReleaseVersion::MAX_LENGTH), so it needs no JSON escaping.
-    char waitingJson[MAX_WAITING_UPDATE_LENGTH + 1] = "null";
-    if (status.waitingUpdate.waiting)
-    {
-        snprintf(waitingJson, sizeof(waitingJson), "{\"version\": \"%s\"}", status.waitingUpdate.version.c_str());
-    }
-
-    const int length = snprintf(buffer, size, FORMAT,
-                                status.currentVersion.c_str(),
-                                availableJson,
-                                status.availableValid ? "true" : "false",
-                                status.updateAvailable ? "true" : "false",
-                                checkResultName(status.lastCheck.result),
-                                checkErrorJson,
-                                checkFailuresJson,
-                                checkAgeJson,
-                                checkAtJson,
-                                lastInstallResultName(status.lastInstall.result),
-                                installErrorJson,
-                                installAgeJson,
-                                installAtJson,
-                                nextCheckJson,
-                                waitingJson);
-
-    return length >= 0 && static_cast<std::size_t>(length) < size;
+bool formatOtaStatusJson(const OtaStatus &status, char *buffer, std::size_t size,
+                         ArduinoJson::Allocator &allocator)
+{
+    JsonDocument doc(&allocator);
+    return build(status, doc, buffer, size);
 }
