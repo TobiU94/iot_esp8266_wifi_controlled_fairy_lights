@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Draft
+**Status**: Released in v0.8.0 (PRs #95–#97, release PR #100; 2026-12-28)
 
 **Input**: User description: "Retire the hand-written JSON formatting: build the firmware's four JSON outputs with ArduinoJson 7 (7.4.3, pinned exactly). Input: the go decision of assessment json-framework, .specify/assessments/json-framework/decision.md (section "If go — Handoff to /speckit-specify"), backed by research.md, problem.md and concept.md in the same folder. Problem: every JSON body is hand-written: three escaping rules, and format strings, buffer-size arithmetic and 64-bit number writers repeated per body. The owner wants this messy custom formatting gone for maintainability. […] Accepted: the library's layout (\r\n line endings, nested objects expanded) as long as each body parses to the same JSON; about 1 KB of short-lived heap per reply; one more pinned dependency. Out of scope: reading JSON; changing fields, meanings or endpoints; a custom writer to keep the old bytes; a static-buffer allocator unless the on-device check needs one; nlohmann/json; the enum-to-name functions and the value-or-null logic."
 
