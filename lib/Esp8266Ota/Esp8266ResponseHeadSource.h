@@ -11,7 +11,10 @@
 // of the head, and never reads the body.
 //
 // Verification route (constitution Principle VI): on the lamp, a version
-// check and a full OTA install from GitHub's release (bug test report).
+// check and a full OTA install from GitHub's release. Passed 2026-12-27/28:
+// version checks, and OTA installs of v0.7.0 and v0.8.0, each after retries
+// (TLS sessions leave little heap; specs/005-arduinojson-formatters/tasks.md
+// T042, T045, and .specify/bugs/ota-update-failure/fix.md).
 class Esp8266ResponseHeadSource : public IResponseHeadSource
 {
 public:

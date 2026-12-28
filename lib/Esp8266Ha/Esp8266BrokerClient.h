@@ -21,6 +21,9 @@
 // T071): an attempt took 303 ms against a silent host, at most 66 ms
 // against a refusing port, and a 3.2 s update check kept the link. The
 // 1.6 s worst case and a 15 s block (research R3) remain unverified.
+// The fixed buffer size of spec 005 passed on 2026-12-27/28: Home
+// Assistant found the device and switched it, and 11 reconnects each
+// announced it (specs/005-arduinojson-formatters/tasks.md T041, T042).
 //
 // The password is passed to PubSubClient only; it is never logged.
 class Esp8266BrokerClient : public IBrokerClient
