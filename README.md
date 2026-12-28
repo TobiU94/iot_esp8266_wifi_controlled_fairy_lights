@@ -71,7 +71,7 @@ Every check reads `version.txt` from the latest GitHub release:
 | `lastCheck.result` | Meaning |
 | :--- | :--- |
 | `none` | No check since the lamp started. |
-| `fetchFailed` | `version.txt` couldn't be read (no internet, server unreachable, HTTP error). `error` holds the reason from the HTTP client, e.g. `connection refused` or `HTTP 404` (at most 64 characters, cleaned like the install error below). |
+| `fetchFailed` | `version.txt` couldn't be read (no internet, server unreachable, HTTP error). `error` holds the reason from the HTTP client or the lamp's redirect step, e.g. `connection failed`, `HTTP 404` or `too many redirects (5)` (at most 64 characters, cleaned like the install error below). |
 | `invalidVersion` | `version.txt` was read but isn't a plain release version. |
 | `upToDate` | `version.txt` is valid but not an update for the running firmware. |
 | `updateFound` | An update was found; what the install did is in `lastInstall`. |
@@ -83,7 +83,7 @@ Every check reads `version.txt` from the latest GitHub release:
 | `lastInstall.result` | Meaning |
 | :--- | :--- |
 | `none` | No install attempted since the lamp started. |
-| `failed` | The last attempt failed; the lamp keeps running its firmware and tries again at the next check. `error` holds the reason from the ESP8266 update library (at most 64 characters; characters that aren't printable ASCII, `"` and `\` are shown as `?`). |
+| `failed` | The last attempt failed; the lamp keeps running its firmware and tries again at the next check. `error` holds the reason from the ESP8266 update library, or from the lamp's own redirect step before it (e.g. `connection failed`, `HTTP 404`, `redirect without Location (HTTP 302)`; at most 64 characters; characters that aren't printable ASCII, `"` and `\` are shown as `?`). |
 | `noUpdate` | The server answered "not modified" (HTTP 304). |
 | `succeeded` | The install finished. Normally never seen: the lamp restarts right after a successful install, which resets `lastInstall` to `none`. |
 
@@ -96,6 +96,7 @@ Every check reads `version.txt` from the latest GitHub release:
 Known limitations of installs and the lights:
 
 * **`/off` can start an install.** With an update waiting, switching the lights off starts the download, and the lamp restarts within about half a minute; it doesn't answer during that time.
+* **Installs often fail on the ESP8266.** A secure connection to GitHub leaves the lamp only a few hundred bytes to about 1.5 KB of free memory, so a download can stall or crash the lamp (it then restarts with the lights off and checks again at once). An interrupted download never replaces the installed firmware. In tests, 6 of 7 and 2 of 3 install attempts failed before one succeeded (2026-12-28). A failed attempt after a successful check waits for the next automatic check, so an update can take days; `POST /ota/check-now` tries again at once.
 * **The lights stay off after an update restart.** This happens at the fallback install at the next automatic check, when `POST /ota/check-now` finds an update while the lights are on, and when the lights are switched on during an install that has already started. They stay off until switched on again.
 
 The lamp gets the real time over NTP: after connecting to Wi-Fi it sends UDP requests (port 123) to `pool.ntp.org` and `time.google.com`, and it may also use an NTP server the router announces (a FRITZ!Box does). The time is only used for `at`; checks and retries run on the lamp's own clock, so a lamp without NTP works the same, just with `at: null`.
