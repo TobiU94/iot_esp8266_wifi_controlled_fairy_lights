@@ -1,9 +1,11 @@
 # CLAUDE.md
 
-ESP8266 (NodeMCU v2) firmware for WiFi-controlled fairy light bottle lamps: a
-relay switched over HTTP, Wi-Fi set up through a WiFiManager captive portal,
-and unattended over-the-air (OTA) updates from GitHub Releases. Built with
-PlatformIO (Arduino framework).
+ESP8266 firmware for WiFi-controlled fairy light bottle lamps: a relay switched
+over HTTP, Wi-Fi set up through a WiFiManager captive portal, and unattended
+over-the-air (OTA) updates from GitHub Releases. Built with PlatformIO (Arduino
+framework). The lamp is a Wemos D1 mini with a relay shield that switches 230 V
+([docs/hardware.md](docs/hardware.md)); the build targets PlatformIO's
+`nodemcuv2` board, which has the same pins.
 
 ## Governing documents: read before changing anything
 
