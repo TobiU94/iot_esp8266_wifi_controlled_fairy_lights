@@ -123,8 +123,12 @@ constitution (Principle VII).
   - The other outputs are smaller.
   - The HA discovery config is built while the MQTT client's own buffer (about 570 B, R11)
     is on the heap, so that is the tightest moment; R8 measures it.
-  - Not measured on the lamp yet: User Story 4 does that (R8). The measured value then
-    replaces this estimate here, and the other documents point to this section (analysis L3).
+  - **Measured on the lamp (on-device check, T042, 2026-12-28):** the peak per reply was not
+    measured; the heap lines are printed after a reply is sent, when its memory is already
+    freed. What the lamp shows is that the replies leave no lasting cost: across 600 status
+    replies and 11 broker reconnects, free heap stayed at 31,016–31,944 B and the largest
+    block ended 648 B below its value before (31,688 B → 31,040 B). The 1.1–1.3 KB above stays
+    the estimate for the peak.
 - **Alternatives considered**: a static-buffer allocator over a fixed array: no heap use,
   but about 20 lines of custom code and a fixed cap. It is out of scope unless the on-device
   check shows a need (spec, User Story 4, scenario 3).
