@@ -276,6 +276,9 @@ introduce no violation:
 Open risk, not a violation: the heap figure is an estimate until quickstart §5 runs. The
 fallback, a static-buffer allocator, is known and small (research R4).
 
+**Outcome (2026-12-28):** quickstart §5 met the memory criteria (tasks.md T042), so the
+static-buffer fallback wasn't needed. The per-reply peak stays an estimate (research R4).
+
 ## Complexity Tracking
 
 No violations. The plan's earlier exception (direct use of a third-party library in core
