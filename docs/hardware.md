@@ -4,7 +4,8 @@ This page describes the electronics of the lamp as it is built today, and how to
 safely. It covers the parts, the wiring, the switched 230 V circuit and the checks after a
 hardware change.
 
-Recorded on 2026-12-28 from photos of the one existing lamp (`ESP-7AD611`) and from the owner.
+Recorded on 2026-12-28 from the owner's photos of the one existing lamp (`ESP-7AD611`) and from
+the owner. The photos are not in the repository; "photo" in the tables below refers to them.
 Where something was read from the usual circuit rather than checked on the board, it says so.
 
 > **Danger: 230 V.** The relay switches the fairy lights on mains voltage. Whenever the fairy
