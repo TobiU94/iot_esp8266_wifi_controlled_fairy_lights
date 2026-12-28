@@ -90,10 +90,13 @@ Follow the surrounding code:
   `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks`
   → `/speckit-analyze` → `/speckit-implement`. Use `/speckit-assess-*` to
   assess an idea first, and `/speckit-bug-*` for bugs.
-- **Wrap-up.** When a feature or bug fix is merged (and, for firmware,
-  released and back-merged), the owner runs `/feature-wrapup <NNN>`. It reports
-  stale tasks, statuses, comments and docs, fixes them in one docs PR after
-  approval, and removes the feature's merged branches.
+- **Wrap-up, docs in the same PR.** Docs, statuses and comments go into the PR
+  that changes the behavior, never into a separate docs PR. Before the
+  change's last PR is merged, the owner runs `/feature-wrapup <NNN>`: it
+  reports stale tasks, statuses, comments and docs and, after approval,
+  commits the fixes into that PR. For a firmware release it does the same on
+  the `release/<version>` branch. Run after the merge, it only deletes the
+  merged branches.
 - **Test-first.** The Bug Triage skills add tests together with the fix, but
   Principle VI still requires a native test that fails because of the bug
   *first*.
