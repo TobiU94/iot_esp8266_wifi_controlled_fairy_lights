@@ -24,17 +24,15 @@ Given a version number **`X.Y.Z`** (e.g., `v1.2.4`):
 
 ### How to Control Version Bumps via Commit Messages
 
-Our automated pipeline uses `mathieudutour/github-tag-action` to parse pull requests and commit messages when merging to `main`. 
+Our automated pipeline uses `mathieudutour/github-tag-action` when merging to `main`. It reads the [Conventional Commits](https://www.conventionalcommits.org/) types of **all commits since the last release** and picks the largest bump they call for:
 
-By default, any PR merged to `main` without special tags will trigger a **`PATCH`** bump. To trigger a **`MINOR`** or **`MAJOR`** bump, include the corresponding hashtag anywhere in your commit message or PR title:
-
-| Version Bump | Commit Keyword / Tag | Example Commit Message | Next Version (from `0.1.0`) |
+| Version Bump | Selected by | Example Commit Message | Next Version (from `0.1.0`) |
 | :--- | :--- | :--- | :--- |
-| **PATCH** *(Default)* | *(None or `#patch`)* | `fix: resolve softAP timeout issue` | `0.1.1` |
-| **MINOR** | `#minor` | `feat: add support for MQTT telemetry #minor` | `0.2.0` |
-| **MAJOR** | `#major` | `refactor!: rewrite REST API structure #major` | `1.0.0` |
+| **MAJOR** | `!` after the type, or a `BREAKING CHANGE:` footer | `refactor!: rewrite REST API structure` | `1.0.0` |
+| **MINOR** | at least one `feat:` commit | `feat: add support for MQTT telemetry` | `0.2.0` |
+| **PATCH** | `fix:` or `perf:` commits, or only other types (`docs:`, `test:`, `ci:` …) | `fix: resolve softAP timeout issue` | `0.1.1` |
 
-> 💡 **Tip:** When creating a Pull Request from `develop` into `main`, add the hashtag (`#minor` or `#major`) directly to the **PR Title** or the final **Squash & Merge commit description**.
+> 💡 **Note:** Hashtags such as `#minor` or `#patch` in a PR title or commit message have **no effect**. A release that contains a `feat:` commit is always a minor release; the bump can't be lowered per pull request (v0.8.0 came out as a minor release this way, 2026-12-28). Check the types in `git log origin/main..origin/develop` before opening a release PR to know the next version.
 
 ---
 
