@@ -71,10 +71,12 @@ Its commands are installed for Claude Code as skills in `.claude/skills/`:
 3. `/speckit-plan`: technical design, including the Constitution Check.
 4. `/speckit-tasks` and `/speckit-analyze`: small, ordered tasks and a consistency check.
 5. `/speckit-implement`: implement task by task.
-6. `/feature-wrapup <NNN>`: once the feature is merged (for firmware, also
-   released and back-merged), the owner runs it to find stale tasks,
-   statuses, comments and docs, fix them in one docs PR, and remove the
-   feature's merged branches.
+6. `/feature-wrapup <NNN>`: run it **before** the feature's last PR is
+   merged. It finds stale tasks, statuses, comments and docs and commits the
+   approved fixes into that PR, so no separate docs PR is needed. For a
+   firmware release, run it on the `release/<version>` branch to record the
+   released status. Run it again **after** the merge: then it only deletes
+   the merged branches.
 
 Changes that don't alter behavior (docs, tooling, CI, refactors without
 behavior change) don't need a spec. They still follow the branch and PR rules.
@@ -211,7 +213,11 @@ effect.
   flash the `develop` state onto a lamp and record the on-device check in the
   PR. When the release needs extra work first (docs, version-specific fixes),
   branch `release/<version>` from `develop`, finish it there, merge it into
-  `main` by PR, and then merge `main` back into `develop` by PR.
+  `main` by PR, and then merge `main` back into `develop` by PR. Releasing a
+  spec'd feature is such a case: `/feature-wrapup` records the released status
+  (`Released in vX.Y.Z`) on the release branch. The field update after
+  publishing (the lamp taking the release by OTA) goes into a comment on the
+  release PR or the back-merge PR's description, not into a file.
 - **Hotfix:** branch `hotfix/<short-name>` from `main`. Merge the fix into
   `main` by PR (CI tags and publishes it), and then merge `main` back into
   `develop` by PR so the fix isn't lost.
