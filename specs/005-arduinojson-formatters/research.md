@@ -282,6 +282,10 @@ constitution (Principle VII).
   User Story 4.
 - **Version bump**: default patch. No field, endpoint or behavior is added; only whitespace
   changes. The owner can choose `#minor` in the release PR.
+  - **Correction (2026-12-28):** this was wrong. The tag action picks the bump from the
+    commit types, and hashtags have no effect, so the `feat:` commits of #95–#97 made the
+    release a minor one: `v0.8.0`, not the `v0.7.1` the owner chose. The owner kept `v0.8.0`;
+    README and CONTRIBUTING are corrected.
 
 ## R10. A discovery config that can't be built is reported
 

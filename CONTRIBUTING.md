@@ -200,11 +200,14 @@ git branch -d feature/001-mqtt-telemetry
 
 Version numbers follow SemVer and are **calculated and tagged by CI**, so
 don't create release tags by hand. See
-"Versioning & Release Conventions" in the [README](README.md) for details. A merge into `main` is a `PATCH` release by default. Put `#minor`
-or `#major` in the pull request title or merge commit message to bump more.
+"Versioning & Release Conventions" in the [README](README.md) for details. CI picks the bump
+from the Conventional Commit types since the last release: any `feat:` makes
+it a `MINOR` release, a breaking change (`!` or `BREAKING CHANGE:`) a `MAJOR`
+one, otherwise it is a `PATCH`. Hashtags such as `#minor` in a title have no
+effect.
 
 - **Release:** when `develop` is ready, open a pull request from `develop`
-  into `main`, with `#minor` or `#major` in the title if needed. Before merging,
+  into `main`, and state in it the version the commit types give. Before merging,
   flash the `develop` state onto a lamp and record the on-device check in the
   PR. When the release needs extra work first (docs, version-specific fixes),
   branch `release/<version>` from `develop`, finish it there, merge it into
