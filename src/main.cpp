@@ -31,7 +31,7 @@ MDNSResponder mdns;
 
 BuildInfo buildInfo;
 Esp8266VersionSource versionSource(OtaConfig::VERSION_URL, OtaConfig::HTTP_TIMEOUT_MS);
-Esp8266FirmwareInstaller firmwareInstaller;
+Esp8266FirmwareInstaller firmwareInstaller(OtaConfig::HTTP_TIMEOUT_MS);
 Esp8266Clock systemClock; //  cannot use "clock"; Arduino.h has it's implementation, otherwise we encounter some name conflict
 Esp8266WallClock wallClock; // real time from NTP, for the times in /ota/status
 
@@ -233,6 +233,23 @@ void logHaEvent(const LinkEvent &event)
         break;
     case LinkEventType::None:
         break;
+    }
+#ifdef SERIAL_DEBUG
+    // Debug builds only: the heap after each announce, which builds the
+    // discovery config (spec 005 research R8, analysis M4).
+    if (event.type == LinkEventType::Connected || event.type == LinkEventType::Reannounced)
+    {
+        Serial.printf_P(PSTR("[heap %lu ms] announce: free %u, largest block %u\n"),
+                        static_cast<unsigned long>(millis()), static_cast<unsigned>(ESP.getFreeHeap()),
+                        static_cast<unsigned>(ESP.getMaxFreeBlockSize()));
+    }
+#endif
+    // Availability and state were still published; the next announce tries
+    // again (spec 005 research R10).
+    if ((event.type == LinkEventType::Connected || event.type == LinkEventType::Reannounced) && !event.configSent)
+    {
+        Serial.printf_P(PSTR("[ha %lu ms] discovery config not sent (could not be built)\n"),
+                        static_cast<unsigned long>(millis()));
     }
 }
 

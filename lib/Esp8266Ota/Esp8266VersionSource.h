@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <string>
 
 #include "OtaDependencies.h"
 
@@ -15,6 +16,10 @@ public:
 
 private:
     VersionFetch fetchOnce();
+    // Separate frames, called one after the other (stack depth; see
+    // fetchOnce in the .cpp).
+    __attribute__((noinline)) bool findFinalUrl(std::string &finalUrl, std::string &error);
+    __attribute__((noinline)) VersionFetch download(std::string finalUrl);
 
     const char *_versionUrl;
     uint16_t _timeoutMs;

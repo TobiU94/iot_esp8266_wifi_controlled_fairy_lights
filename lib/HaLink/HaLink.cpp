@@ -219,10 +219,13 @@ LinkEvent HaLink::tickConnected(const NetworkInfo &network)
         return event;
     }
     case MessageKind::HaOnline:
+    {
         // HA restarted: announce again, so it has config, availability and
         // state even if the broker lost its retained messages (FR-004).
-        announce(network);
-        return eventOf(LinkEventType::Reannounced);
+        LinkEvent event = eventOf(LinkEventType::Reannounced);
+        event.configSent = announce(network);
+        return event;
+    }
     case MessageKind::None:
         break;
     }
@@ -280,8 +283,9 @@ LinkEvent HaLink::attempt(const NetworkInfo &network)
     _client.publish(_topics.command, "", true);
     _client.subscribe(_topics.command);
     _client.subscribe(HaMessages::HA_STATUS_TOPIC);
-    announce(network);
-    return eventOf(LinkEventType::Connected);
+    LinkEvent event = eventOf(LinkEventType::Connected);
+    event.configSent = announce(network);
+    return event;
 }
 
 LinkEvent HaLink::lose(ConnectingCause cause)
@@ -309,15 +313,18 @@ std::uint32_t HaLink::waitAfterFailure(LinkReason reason) const
     return wait < _times.retryMaxMs ? static_cast<std::uint32_t>(wait) : _times.retryMaxMs;
 }
 
-void HaLink::announce(const NetworkInfo &network)
+bool HaLink::announce(const NetworkInfo &network)
 {
     char config[HaMessages::CONFIG_BUFFER_SIZE];
-    if (HaMessages::formatDiscoveryConfig(_identity, _firmwareVersion, network.address, config, sizeof(config)))
+    const bool built =
+        HaMessages::formatDiscoveryConfig(_identity, _firmwareVersion, network.address, config, sizeof(config));
+    if (built)
     {
         _client.publish(_topics.config, config, true);
     }
     _client.publish(_topics.availability, HaMessages::ONLINE, true);
     publishState();
+    return built;
 }
 
 bool HaLink::publishState()

@@ -4,13 +4,14 @@
 
 **Created**: 2026-12-13
 
-**Status**: Draft
+**Status**: Released in v0.7.0 (PRs #84–#89, release PR #90; 2026-12-23)
 
 **Input**: User description: "so, I want to conveniently be able to control the lights from my Home Assistant app, too. In a previous session, another agent suggested that MQTT would be the method of choice to achieve this. Is that true? Or are there better options? Please take a look at HOME_ASSISTANT_MQTT_INTEGRATION.md and help specifying the feature please."
 
 **Background**: the owner's planning note `HOME_ASSISTANT_MQTT_INTEGRATION.md` (untracked,
 2026-12-11). This spec takes over its goals and topic sketch as input and sharpens two
-points (see "Refinements to the planning note").
+points (see "Refinements to the planning note"). The owner deleted the note on 2026-12-23,
+after the release: this spec and the README section "Home Assistant" supersede it.
 
 ## Overview
 

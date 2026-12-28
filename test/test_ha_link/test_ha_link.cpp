@@ -442,6 +442,80 @@ TEST_F(HaLinkTest, HaOnlineAnnouncesAgain)
     EXPECT_EQ(link.tick(joined()).type, LinkEventType::Reannounced);
 }
 
+// --- spec 005: a discovery config that can't be built is reported (research R10) ---
+
+TEST_F(HaLinkTest, NormalAnnouncesReportTheConfigAsSent)
+{
+    loadSettings(dummySettings());
+    lights.on = true;
+    link.begin();
+    expectConnectSequence(true);
+    const LinkEvent connected = link.tick(joined());
+    ASSERT_EQ(connected.type, LinkEventType::Connected);
+    EXPECT_TRUE(connected.configSent);
+
+    EXPECT_CALL(client, isConnected()).WillOnce(Return(true));
+    EXPECT_CALL(client, poll(_)).WillOnce(Invoke(DeliverMessage(HA_STATUS_TOPIC, "online")));
+    expectAnnounce(true);
+    const LinkEvent reannounced = link.tick(joined());
+    ASSERT_EQ(reannounced.type, LinkEventType::Reannounced);
+    EXPECT_TRUE(reannounced.configSent);
+}
+
+namespace
+{
+    // 65 characters: one more than HaMessages::VERSION_MAX, so the discovery
+    // config can't be built.
+    const std::string TOO_LONG_VERSION(HaMessages::VERSION_MAX + 1, '9');
+
+    // A connect, then the announce without the config: "online" and the state.
+    void expectConnectWithoutConfig(StrictMock<MockBrokerClient> &client)
+    {
+        InSequence sequence;
+        EXPECT_CALL(client, connect(_, _)).WillOnce(Return(ConnectResult::Connected));
+        EXPECT_CALL(client, publish(StrEq(COMMAND_TOPIC), StrEq(""), true)).WillOnce(Return(true));
+        EXPECT_CALL(client, subscribe(StrEq(COMMAND_TOPIC))).WillOnce(Return(true));
+        EXPECT_CALL(client, subscribe(StrEq(HA_STATUS_TOPIC))).WillOnce(Return(true));
+        EXPECT_CALL(client, publish(StrEq(AVAILABILITY_TOPIC), StrEq("online"), true)).WillOnce(Return(true));
+        EXPECT_CALL(client, publish(StrEq(STATE_TOPIC), StrEq("OFF"), true)).WillOnce(Return(true));
+    }
+}
+
+TEST_F(HaLinkTest, ConfigThatCannotBeBuiltIsReported)
+{
+    HaLink longVersion{client, settings, lightControl, lights, clock, identity, TOO_LONG_VERSION.c_str(), TIMES};
+    loadSettings(dummySettings());
+    longVersion.begin();
+    expectConnectWithoutConfig(client); // StrictMock: no publish on the config topic
+
+    const LinkEvent event = longVersion.tick(joined());
+
+    EXPECT_EQ(event.type, LinkEventType::Connected);
+    EXPECT_FALSE(event.configSent);
+    EXPECT_EQ(longVersion.status().state, LinkPhase::Connected);
+}
+
+TEST_F(HaLinkTest, ConfigThatCannotBeBuiltIsReportedOnReannounce)
+{
+    HaLink longVersion{client, settings, lightControl, lights, clock, identity, TOO_LONG_VERSION.c_str(), TIMES};
+    loadSettings(dummySettings());
+    longVersion.begin();
+    expectConnectWithoutConfig(client);
+    ASSERT_EQ(longVersion.tick(joined()).type, LinkEventType::Connected);
+
+    {
+        InSequence sequence;
+        EXPECT_CALL(client, isConnected()).WillOnce(Return(true));
+        EXPECT_CALL(client, poll(_)).WillOnce(Invoke(DeliverMessage(HA_STATUS_TOPIC, "online")));
+        EXPECT_CALL(client, publish(StrEq(AVAILABILITY_TOPIC), StrEq("online"), true)).WillOnce(Return(true));
+        EXPECT_CALL(client, publish(StrEq(STATE_TOPIC), StrEq("OFF"), true)).WillOnce(Return(true));
+    }
+    const LinkEvent event = longVersion.tick(joined());
+
+    EXPECT_EQ(event.type, LinkEventType::Reannounced);
+    EXPECT_FALSE(event.configSent);
+}
+
 TEST_F(HaLinkTest, OtherPayloadsOnHaStatusAreIgnored)
 {
     startConnected();

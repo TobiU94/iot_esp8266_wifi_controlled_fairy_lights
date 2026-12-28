@@ -9,6 +9,11 @@ neither `lastCheck`, nor the failure count, nor the schedule (FR-005).
 
 ## Body
 
+> **Since feature 005:** the body is built with ArduinoJson. It has `\r\n` line endings,
+> and `waitingUpdate` spreads over three lines when set. The content (keys, order, values,
+> `null`) is unchanged. Layout and failure rules:
+> `specs/005-arduinojson-formatters/contracts/json-outputs.md`.
+
 ```json
 {
   "current": "0.4.0",
@@ -52,9 +57,9 @@ Unchanged from `v0.4.0`: `current`, `available`, `availableValid`, `updateAvaila
 
 ## Size
 
-The reply is built in a buffer sized at compile time from this format and each field's
-maximum (versions ≤ 32, errors ≤ 64 characters, integers as 10 or 20 digits, 20-character
-times), about 640 bytes. A test pins the largest possible reply against that size.
+The reply is built in a buffer of 1,024 bytes (since feature 005; before, a size computed
+from this format, about 640 bytes). The largest possible reply (versions ≤ 32, errors ≤ 64
+characters, the largest integers) is 768 bytes, and a test pins it against the buffer.
 
 ## Compatibility
 

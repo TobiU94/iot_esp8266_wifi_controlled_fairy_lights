@@ -80,11 +80,14 @@ share one adapter.
   count, flash and RAM for the PR 1 description. Done 2026-12-21: commits `2db8661`,
   `6bd17ff`, pushed; native tests 277 of 277 passed; release build of `develop` `831fe7c`
   (no code change since): flash 503,473 of 1,044,464 bytes, RAM 36,328 of 81,920 bytes.
-- [ ] T002 Before T053 (the adapter PR): confirm with the owner that their HA has the Mosquitto
+- [X] T002 Before T053 (the adapter PR): confirm with the owner that their HA has the Mosquitto
   add-on, the MQTT integration and a lamp user, and that the broker has a fixed IP address
   (owner decision 2026-12-21: set up before PR 5). Put the IP address (never the password)
   into the quickstart prerequisites. The other open items of the analysis are decided and
   recorded (plan "Owner Decisions after the Analysis").
+  *Done 2026-12-22:* the owner set up the Mosquitto add-on, the MQTT integration (discovery on,
+  prefix `homeassistant`), the lamp login and an observer login; broker `192.168.178.44:1883`,
+  in the quickstart prerequisites.
 ---
 
 ## Phase 2: Foundational, part A: groundwork (PR 1)
@@ -633,19 +636,41 @@ Mosquitto add-on at 192.168.178.44; serial log and a broker recording with a sep
 
 ## Phase 12: Release and close
 
-- [ ] T071 Open the release PR `develop` → `main` with `#minor` in the title. Its description
+- [X] T071 Open the release PR `develop` → `main` with `#minor` in the title. Its description
   records the candidate's on-device checks: quickstart §7 step 2 (one hour without a broker,
   SC-005) and §9 step 1 (the update path with the link active, HA showing the lamp unavailable
   when the install starts, labeled as an OTA update, Principle III; FR-016a). State anything not run.
-- [ ] T072 After the owner merges: open the back-merge PR `main` → `develop`. Run quickstart §9
+  *Done 2026-12-23, release PR #90 (`develop` 1890a4d, times UTC):* native 416/416, release
+  build flash 520,577 B, RAM 41,516 B. **§7 step 2**: broker port refusing for 61 min (a port on
+  the HA host where nothing listens, standing in for a stopped broker), restart at its start:
+  the start-up check completed in 3.9 s (`upToDate`); 60/60 `/on` `/off` answered and switched;
+  one `Failing (unreachable)` line, 127 quiet retries; reconnected 30 ms after the port was set
+  back. End to end, 23 of 60 requests took 1.0–8.0 s; a temporary probe (not committed) showed
+  `loop()` never paused over 3 ms and an attempt took at most 66 ms, so the delay is on the
+  network path (FR-013b: recorded, not pass/fail). **§9 step 1**: 1890a4d as `0.5.0` connected
+  0.4 s after start, the broker got `offline` at the install start (15:28:07.263), the lamp
+  installed `v0.6.0` by OTA and restarted. Not run: the router lockout and power cycle (spec 004
+  path, unchanged), the HA screen during the install.
+- [X] T072 After the owner merges: open the back-merge PR `main` → `develop`. Run quickstart §9
   step 2 (the lamp updates to the release by itself and re-appears in HA with the new version,
   settings kept) and record it there and in this file. Note §9 step 3 (SC-009 in full) for the
   next release.
-- [ ] T073 Tick the tasks in this file with their results; set the spec's status to released.
+  *Done 2026-12-23, back-merge PR from `feature/sync-main-into-develop-v0.7.0`:* release run
+  51436169915 printed all release checks `OK` (version `0.7.0`, tag unused, image contains it,
+  `version.txt` matches). **§9 step 2**: the test lamp on `v0.6.0` (settings still in flash)
+  installed `v0.7.0` by OTA after `/ota/check-now` at 21:02:33; at 21:03:16 it connected with the
+  stored login, cleared the command topic and re-announced the same unique ID
+  `fairylights_bcddc27ad611`, "Fairy Lights 7AD611", `sw` `0.7.0`, `online`, `OFF`.
+  `/build/info` `0.7.0` / `01c97c8`; `/ha/status` connected; `/ha/settings` kept address, port,
+  user and the stored password; `/ota/status` `upToDate`. Not checked: the name and room in HA's
+  screen (same unique ID, so HA keeps them). **Open for the next release with the link (§9 step
+  3, SC-009 in full):** a lamp on `v0.7.0` with the link active installs it and re-appears in HA.
+- [X] T073 Tick the tasks in this file with their results; set the spec's status to released.
   Report to the owner that the backlog note `feature_backlog/home_assistant_diagnostics.md` can
   start now, that finding C7 is partly addressed (the meaning of MQTT commands is core logic;
   web routes still aren't), and that `HOME_ASSISTANT_MQTT_INTEGRATION.md` is superseded. Those
   files are untracked and the owner's: edit them only if asked.
+  *Done 2026-12-23* in the back-merge PR; reported to the owner there.
 
 ---
 

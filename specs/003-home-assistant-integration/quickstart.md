@@ -18,7 +18,8 @@ values.
   integration; an HA user for the lamps (spec "Assumptions"). The owner sets this up before
   PR 5 (decision 2026-12-21); PRs 1–4 don't need it. Write down the broker's IP address, a
   working login, and a second login that is wrong. Never paste the password into a log or a
-  PR.
+  PR. Reference setup (2026-12-22): HA OS at `192.168.178.44` (web on port 80), Mosquitto on
+  port 1883, lamp login `fairylights`, a second login `observer` for watching the broker.
 - **Watching the broker**: `mosquitto_sub -h <broker> -u <user> -P <pw> -v -t 'fairylights/#' -t 'homeassistant/light/#' -t 'homeassistant/status'`
   in a second terminal throughout.
 
