@@ -612,12 +612,29 @@ gate.
 **Independent Test**: quickstart §4 and §5 on the owner's lamp, with `develop` after PR 3, in
 that order.
 
-- [ ] T041 [US4] With the owner, run [quickstart.md](quickstart.md) §4 with the release
+- [X] T041 [US4] With the owner, run [quickstart.md](quickstart.md) §4 with the release
   candidate (`develop` after PR 3, release build, no debug lines, `FIRMWARE_VERSION=0.7.0`).
   Home Assistant shows the same light (name, device, manufacturer, model) with no duplicate,
   switches it on and off, and the log has no "discovery config not sent" line (SC-006).
   Record it in this file, labeled as an on-device check.
-- [ ] T042 [US4] With the owner, run quickstart §5 on the lamp, with the same `develop`:
+
+  **Result (on-device check, 2026-12-27, 18:20–18:27 UTC, 19:20–19:27 German time):**
+  - Board: lamp ESP-7AD611 (MAC bc:dd:c2:7a:d6:11), on `/dev/ttyUSB1` through usbipd. A
+    second CH340 board on the same PC (an Arduino Uno of another project, `ttyUSB0`) was told
+    apart by its output (9600 baud fan-controller log) and not used.
+  - Board upload: `develop` at `d3f695f`, `FIRMWARE_VERSION=0.7.0 pio run -e nodemcuv2-release
+    -t upload --upload-port /dev/ttyUSB1`; flash 529,757 B, hash verified. `/build/info` shows
+    `0.7.0`.
+  - The lamp joined and connected to the broker (192.168.178.44:1883). `/ota/status`,
+    `/wifi/status` and `/ha/status` parse as JSON and have `\r\n` line endings.
+  - The owner restarted Home Assistant: the serial log shows `HA restarted: announced again`
+    (18:25:09 UTC) and no "discovery config not sent" line. Same device, no duplicate (owner).
+  - Switching from HA works (owner): the log shows `command -> on/off` and `state reported:
+    ON/OFF` for two on/off pairs (18:26:49–18:26:59 UTC).
+  - Observation, not caused by this feature: one `version.txt` fetch from `/ota/status` failed
+    with `HTTP 302` (18:23:10 UTC); the automatic check before it (18:22:07, `upToDate`) and
+    the next fetch (18:27:26, ok) succeeded. The update code is unchanged by feature 005.
+- [X] T042 [US4] With the owner, run quickstart §5 on the lamp, with the same `develop`:
   1. Internet blocked for the lamp in the FRITZ!Box, LAN still working.
   2. Measurement build flashed by USB:
      `FIRMWARE_VERSION=0.6.0 PLATFORMIO_BUILD_FLAGS="-D SERIAL_DEBUG"`, release environment.
@@ -631,12 +648,82 @@ that order.
   Record all values, with times in UTC and German time, in this file, labeled as on-device
   check and OTA update.
 
+  **Partial result (on-device check, 2026-12-27, 18:31–18:58 UTC, 19:31–19:58 German time):
+  steps 1–6 pass, step 7 (OTA install) fails twice; T042 stays open.**
+  - Measurement build: release environment, `FIRMWARE_VERSION=0.6.0
+    PLATFORMIO_BUILD_FLAGS="-D SERIAL_DEBUG"`, `develop` at `d3f695f`, flash 531,829 B, flashed
+    by USB to `/dev/ttyUSB1` (MAC bc:dd:c2:7a:d6:11), hash verified. Internet blocked in the
+    FRITZ!Box; the first update check failed (`connection failed`), as intended.
+  - Before: announce after start, free 32,888 B, largest block 32,720 B; first JSON replies,
+    free 32,400–32,440 B, largest block 26,448 B (a one-off dip, gone at the next reply).
+  - HTTP load: 200 requests each to `/ota/status`, `/wifi/status`, `/ha/status` (18:34:22–
+    18:35:08 UTC), all answered (200, or 503 for `/ota/status` without internet). Over the 600
+    replies: free 32,320–32,464 B, largest block 26,432–32,120 B; after the load 32,440 B and
+    32,080 B.
+  - Broker restarts (owner, 18:40–18:50 UTC): 11 reconnects. Each `Connected` announce: free
+    32,016–32,040 B, largest block **31,568 B every time**; each `HA restarted` announce: free
+    32,688–32,712 B, largest block **32,216 B every time**. No drift; no "discovery config not
+    sent" line.
+  - After: `/ota/status` free 32,400 B, largest block 26,640 B once (one-off, like before),
+    then 31,960–32,064 B over the next five replies. `/`, `/on`, `/off` work.
+  - Memory criteria (SC-005): met. The largest block stays within 1 KB of before and above
+    20 KB, with no downward drift.
+  - Step 7, real install: internet unblocked without a restart; `POST /ota/check-now` at
+    18:54:13 and 18:57:21 UTC. Each time `version.txt: ok`, then `Update failed: Wrong HTTP
+    Code` about 3 s later; the lamp stays on `0.6.0` and `/ota/status` reports
+    `lastInstall: failed`. The TLS connection was made (a reply came), with a largest block of
+    about 32 KB before. GitHub's chain for `firmware.bin` (checked with curl): two redirects,
+    the last to `release-assets.githubusercontent.com` with a signed URL of about 900
+    characters; curl gets `200`. The exact code the lamp received isn't logged. The update
+    code is unchanged by feature 005 (`lib/Esp8266Ota/`, last changed in `61e1865`).
+    **Stopped and reported to the owner, as this task requires.**
+
+  The failed install had its own cause: GitHub's 4 KB redirect header (bug
+  `.specify/bugs/ota-update-failure`, fixed in PR #98).
+
+  **Result of the rerun (on-device check and OTA update, 2026-12-28, 00:06–00:43 UTC,
+  01:06–01:43 German time), `develop` at `f23dc21` (feature 005 and the fix): steps 1–6 pass;
+  step 7 passes on the 7th attempt.**
+  - Measurement build: release environment, `FIRMWARE_VERSION=0.6.0
+    PLATFORMIO_BUILD_FLAGS="-D SERIAL_DEBUG"`, flash 545,081 B, static RAM 42,560 B, flashed by
+    USB to `/dev/ttyUSB1` (MAC bc:dd:c2:7a:d6:11), hash verified. Internet blocked in the
+    FRITZ!Box; the first update check failed (`connection failed`), as intended.
+  - Before: announce after start, free 31,944 B, largest block 31,688 B; first JSON replies,
+    free 31,600–31,640 B, largest block 31,208–31,256 B.
+  - HTTP load: 200 requests each to `/ota/status`, `/wifi/status`, `/ha/status` (00:08:01–
+    00:08:43 UTC), all answered (`/wifi/status` and `/ha/status` 200; `/ota/status` 503, by
+    design while the last check failed, with a complete body). Over the 600 replies the
+    largest block was 30,544–31,376 B, once 24,496 B on `/ota/status` (a one-off dip); after
+    the load 31,192–31,336 B.
+  - Broker restarts (owner, 00:09–00:20 UTC): 11 reconnects. Each `Connected` announce: free
+    31,016–31,240 B, largest block 30,704–30,896 B; each `HA restarted` announce: free
+    31,720–31,912 B, largest block 31,352–31,544 B. No drift; no "discovery config not sent"
+    line.
+  - After: `/ota/status` free 31,432 B, largest block 31,040 B (648 B below before). `/`,
+    `/on`, `/off` work.
+  - Memory criteria (SC-005): met.
+  - Step 7, real install: internet unblocked without a restart; 7 attempts between 00:26 and
+    00:42 UTC, by `POST /ota/check-now` and automatically:
+    - attempts 1–3: `Update failed: HTTP error: connection failed` 14–16 s into the download
+      connection (a stalled TLS handshake);
+    - attempts 4–6: `Exception (29)` a few seconds into the download, the lamp restarted;
+    - attempt 7 succeeded; the lamp restarted at 00:42:48 UTC into the published `0.7.0`
+      (`/build/info`: `0.7.0`, `01c97c8`).
+
+    The cause is the lamp's heap during TLS sessions (a few hundred bytes to about 1.5 KB
+    free), not feature 005; see `.specify/bugs/ota-update-failure/fix.md`. A failed install
+    after a successful check waits for the next regular check (24 h in normal use); after a
+    crash the lamp checks again at once. The owner accepted this for the release on
+    2026-12-28 and will look into hardware with more memory.
+  - Afterwards `develop` was flashed back by USB as `0.7.0` (00:45 UTC); its first check
+    succeeded.
+
   Pass: the largest free block is within 1 KB of before and at least 20 KB, with no drift
   across the announces; the lamp still switches; the install succeeds (SC-005). **If it fails,
   stop and report to the owner.** The fallback, a static-buffer allocator, is a new decision
   (spec US4 scenario 3, research R4). Afterwards the lamp runs the published `0.7.0`; T045
   brings it the new release.
-- [ ] T043 [US4] Update research R4 with the measured heap figures from T042, replacing the
+- [X] T043 [US4] Update research R4 with the measured heap figures from T042, replacing the
   estimate (analysis L3). Commit as `docs:` in a small PR into `develop` before the release PR.
 
 ---
