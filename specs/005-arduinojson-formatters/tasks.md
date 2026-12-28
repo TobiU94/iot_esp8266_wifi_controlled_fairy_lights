@@ -730,7 +730,7 @@ that order.
 
 ## Phase 7: Release and close
 
-- [ ] T044 Open the release PR `develop` → `main` (quickstart §6).
+- [X] T044 Open the release PR `develop` → `main` (quickstart §6).
   - The default bump is patch (research R9); ask the owner whether to use `#minor` instead.
   - The description records T041 and T042 with their evidence types, and the flash and RAM of
     each PR.
@@ -739,12 +739,26 @@ that order.
     (research R8, Principle III).
 
   The owner merges.
-- [ ] T045 After the owner merges:
+
+  **Result:** release PR #100 (2026-12-28), CI passed; the owner chose a patch. Merged at
+  01:09 UTC. CI published **`v0.8.0`**, not `v0.7.1`: the tag action picks the bump from the
+  commit types (`feat:` → minor), and the patch default of research R9 was wrong. The owner
+  kept `v0.8.0`; README and CONTRIBUTING are corrected.
+- [X] T045 After the owner merges:
   - Open the back-merge PR `main` → `develop`.
   - Watch the lamp take the release by OTA: `/build/info` shows the new version, the three
     status endpoints parse with `jq`, and Home Assistant still shows the light.
   - Record it in the back-merge PR and in this file.
-- [ ] T046 Tick the tasks in this file with their results. Report to the owner that:
+
+  **Result (on-device check and OTA update, 2026-12-28, 01:12–01:18 UTC, 02:12–02:18 German
+  time):** back-merge PR #101, merged. The lamp ran `develop` as `0.7.0` (flashed by USB at
+  00:45 UTC). `POST /ota/check-now`: attempts 1 (01:12:24) and 2 (01:14:37) failed with
+  `Update failed: HTTP error: connection failed` after about 15 s (the known heap limit, see
+  `.specify/bugs/ota-update-failure/fix.md`); attempt 3 (01:16:21) succeeded, and the lamp
+  restarted at 01:17:27 UTC. `/build/info`: `0.8.0`, `dd03821`. `/ota/status`, `/wifi/status`
+  and `/ha/status` parse as JSON; the HA link reconnected at 01:17:30 UTC. Home Assistant
+  shows the light and switches it (owner).
+- [X] T046 Tick the tasks in this file with their results. Report to the owner that:
   - the feature is done and the assessment `json-framework` is carried out;
   - `/feature-wrapup 005` is the next step;
   - the follow-up idea of switching on `-Wall -Wextra` for `env:native` is open (plan,
