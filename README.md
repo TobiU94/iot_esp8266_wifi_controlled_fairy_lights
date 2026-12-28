@@ -1,3 +1,9 @@
+## 🔌 Hardware
+
+The lamp is a Wemos D1 mini (ESP8266) with a relay shield that switches the fairy lights on **230 V mains**. Parts, wiring, safety rules and the checks after a hardware change are in [docs/hardware.md](docs/hardware.md). Pull the fairy lights' mains plug before touching the electronics.
+
+---
+
 ## 🏷️ Versioning & Release Conventions
 
 This project follows **[Semantic Versioning (SemVer 2.0.0)](https://semver.org/)** for all firmware releases. Version numbers are automatically calculated and tagged during the CI/CD pipeline based on commit messages merged into `main`.
@@ -139,7 +145,7 @@ Known limitations (current behavior):
 
 * **The setup network is open.** `FairyLight-Setup` has no password. Anyone in radio range who joins it while it is open can enter a different network for the lamp and so take control of its lights. It is open only for 5 minutes after a power-on in which the saved network can't be reached, or for as long as no network is saved.
 * **Submitting details pauses the setup pages** for up to about 22 s while the lamp tries them.
-* **The relay pin before the firmware starts.** Between power-on and the start of the firmware (roughly 100–300 ms) the level of the relay pin (D1) is set by the hardware, not the firmware. Whether the relay clicks in that moment depends on the relay module.
+* **The relay pin before the firmware starts.** Between power-on and the start of the firmware (roughly 100–300 ms) the level of the relay pin (D1) is set by the hardware, not the firmware. Whether the relay clicks in that moment depends on the relay module; [docs/hardware.md](docs/hardware.md) describes the lamp's relay shield and wiring.
 
 ---
 
