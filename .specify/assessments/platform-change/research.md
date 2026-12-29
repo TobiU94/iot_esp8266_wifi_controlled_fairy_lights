@@ -292,8 +292,8 @@ of the lamp firmware.
   so it has to be chosen before the first ESP32 lamp is flashed. (Principle III's OTA flash
   budget.)
 - **Full OTA install from a GitHub release, 12 times.** Test images (1,047,536 B each, about
-  twice the lamp's `0.8.0` image) were hosted on a public throwaway repository,
-  `TobiU94/ota-proof-esp32`, so the download went through the same unauthenticated
+  twice the lamp's `0.8.0` image) were hosted on a temporary public GitHub repository, created
+  only for this test and deleted afterwards, so the download went through the same unauthenticated
   `releases/latest/download` redirects as the lamp's. Installs alternated between two builds
   (tags A and B), so each one wrote the other slot. **12 of 12 installed at the first
   attempt**, each followed by a restart into the new tag and the other slot (`app0` ↔ `app1`).
@@ -377,8 +377,8 @@ of the lamp firmware.
   (repo)
 - The owner's on-device setup notes (project memory, as of 2026-12-27)
 - On-device proof on the owner's ESP32 DevKit, 2026-12-28/29: serial log and the test
-  sketch's JSON results (scratch folder, not committed); test images on
-  https://github.com/TobiU94/ota-proof-esp32 (host: github.com, policy: allowlisted; a
-  throwaway repository created for the test, can be deleted afterwards)
+  sketch's JSON results (scratch folder, not committed); test images on a temporary public
+  GitHub repository created for the test (host: github.com, policy: allowlisted), deleted on
+  2026-12-29 after the decision
 - No web sources were fetched. The vendor datasheets (espressif.com) aren't on the URL safe
   list, so the external facts are tagged ASSUMPTION.

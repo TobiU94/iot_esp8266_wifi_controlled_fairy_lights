@@ -90,5 +90,5 @@ before the spec's board choice without reopening this decision.
   - The relay pin's level at boot is checked per board, with no relay load, under the agreed
     mains rule.
   - Wi-Fi and broker settings are entered again once on the rebuilt lamp.
-  - The throwaway repository `TobiU94/ota-proof-esp32` can be deleted once the spec no longer
-    needs it.
+  - The proof's temporary test repository was deleted after the decision; a repeat download
+    test needs a new one.
