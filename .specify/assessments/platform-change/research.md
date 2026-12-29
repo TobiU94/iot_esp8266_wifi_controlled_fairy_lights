@@ -260,6 +260,53 @@ the candidates differ mainly in price, size, tooling, porting effort and product
   their chips; the dates aren't verified here. The ESP8266's own status isn't verified either.
   — ASSUMPTION (confidence: low)
 
+## Proof on a Classic ESP32 (2026-12-28/29)
+
+On-device measurements on the owner's DevKit, a throwaway test sketch outside the repository
+(not committed, at the owner's request). Evidence type: on-device check of a test sketch, not
+of the lamp firmware.
+
+- **Board:** ESP32-D0WDQ6, chip revision 1 (an early revision; boards sold today carry v3 or
+  later, with the same RAM), 4 MB flash, CP2102 USB chip. On USB power at the owner's desk,
+  no relay, nothing on 230 V.
+- **Software:** PlatformIO `espressif32@6.9.0` (Arduino core 2.x), WiFiManager 2.0.17 for the
+  Wi-Fi setup, `WiFiClientSecure` with `setInsecure()` and `HTTPClient` with redirects followed,
+  as the lamp does. A sampler task records the lowest free heap (8-bit capable) and the smallest
+  largest-free-block every millisecond during each step.
+- **Idle, after joining Wi-Fi:** about 194 KB free heap, largest free block 110 KB (the lamp:
+  about 32 KB free).
+- **Update check, 21 times** (`version.txt` of the lamp's real `releases/latest`, two
+  redirects, GitHub's 4,203-byte header): **21 of 21 returned `200` and `0.8.0`**, no crash, no
+  restart. Time per check 1.9–2.8 s. Lowest free heap during a TLS session **135,824 B**;
+  largest free block **110,580 B**, unchanged during every check. Free heap fell by 1.4 KB over
+  the first 10 checks, then stayed flat. The chip's own "lowest since boot" counter read higher
+  (172,160 B) than the sampler; the lower figure counts.
+- **Redirects:** the ESP32 core's `HTTPClient` follows GitHub's redirects, including the 4 KB
+  header that broke the ESP8266's client, with no special code. Whether `lib/HttpRedirect/` is
+  still needed on the ESP32 is a question for the spec.
+- **Flash:** the test sketch alone (Wi-Fi, TLS, web server, WiFiManager) is 1,047,536 B, 79.4 %
+  of an app slot in the default 4 MB layout (two OTA slots of 1,310,720 B). The full firmware
+  adds MQTT, JSON and the lamp's logic, so it would come close to the slot limit. A layout with
+  larger OTA slots is available, but **a partition layout can only be changed safely by USB**,
+  so it has to be chosen before the first ESP32 lamp is flashed. (Principle III's OTA flash
+  budget.)
+- **Full OTA install from a GitHub release, 12 times.** Test images (1,047,536 B each, about
+  twice the lamp's `0.8.0` image) were hosted on a public throwaway repository,
+  `TobiU94/ota-proof-esp32`, so the download went through the same unauthenticated
+  `releases/latest/download` redirects as the lamp's. Installs alternated between two builds
+  (tags A and B), so each one wrote the other slot. **12 of 12 installed at the first
+  attempt**, each followed by a restart into the new tag and the other slot (`app0` ↔ `app1`).
+  Time per install 17.3–18.5 s. Lowest free heap during an install **130,832 B**; largest free
+  block 110,580 B, unchanged. No crash, panic or brownout in the serial log. (The lamp: 3–7
+  attempts per install, 240–1,464 B free.)
+- **Interrupted install, 3 times.** An install was started and the chip was reset through its
+  EN line (the USB adapter's RTS), 5, 10 and 15 s into the download. **Each time the board
+  restarted into the old image in its old slot** and joined Wi-Fi; the next install afterwards
+  worked at the first attempt. An EN reset stops the chip as a power cut would, but it is not a
+  real power loss: a USB pull during a flash write was not tested. (Principle III.)
+- **Still to run:** the relay pin's level at boot (multimeter or LED on a candidate GPIO). It
+  does not affect the memory question; it is a per-board check for the spec.
+
 ## Evidence Against the Idea
 
 - **The heap can perhaps be freed on the ESP8266.** The listed savings (log formats to flash
@@ -328,5 +375,9 @@ the candidates differ mainly in price, size, tooling, porting effort and product
 - `platformio.ini`, `src/main.cpp`, `include/ota_config.h`, `.github/workflows/ci.yml`, `lib/`
   (repo)
 - The owner's on-device setup notes (project memory, as of 2026-12-27)
+- On-device proof on the owner's ESP32 DevKit, 2026-12-28/29: serial log and the test
+  sketch's JSON results (scratch folder, not committed); test images on
+  https://github.com/TobiU94/ota-proof-esp32 (host: github.com, policy: allowlisted; a
+  throwaway repository created for the test, can be deleted afterwards)
 - No web sources were fetched. The vendor datasheets (espressif.com) aren't on the URL safe
   list, so the external facts are tagged ASSUMPTION.
