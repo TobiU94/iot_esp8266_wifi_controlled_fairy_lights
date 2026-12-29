@@ -2,9 +2,10 @@
 
 - **Slug**: platform-change
 - **Created**: 2026-12-28
-- **Evidence confidence (overall)**: medium (high for the problem on the ESP8266, measured on
-  the lamp; medium to low for the replacement boards, from general knowledge without fetched
-  sources)
+- **Evidence confidence (overall)**: medium to high (high for the problem on the ESP8266,
+  measured on the lamp; high for the classic ESP32's memory and OTA behavior, measured on the
+  owner's DevKit on 2026-12-28/29; low for the other candidate boards, from general knowledge
+  without fetched sources)
 
 ## Users & Demand
 

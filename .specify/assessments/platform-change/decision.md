@@ -1,71 +1,94 @@
-# Decision: Memory headroom for reliable OTA and the planned lamp variants
+# Decision: Move the lamp to an ESP32-family board for memory headroom
 
 - **Slug**: platform-change
-- **Decided**: 2026-12-28
-- **Verdict**: needs-clarification
+- **Decided**: 2026-12-29 (replaces the needs-clarification decision of 2026-12-28)
+- **Verdict**: go
 - **Artifacts reviewed**: intake.md | research.md | problem.md | concept.md
-
-> **Updates since this decision (2026-12-28), to be folded in when the decision is re-run:** the
-> shortlist was widened beyond the ESP32 (`concept.md`, Option C with a board-neutral proof, and
-> a new Option D). Fit in the bottle is no requirement; the lamp is a D1 mini with a v1 relay
-> shield switching 230 V on COM/NO; the relay shield is optional; the proof starts on the owner's
-> classic ESP32 DevKit (`research.md`). The verdict and the blocking memory proof are unchanged.
 
 ## Scorecard
 
 | Criterion | Rating | Justification |
 |-----------|--------|---------------|
-| Problem validity | strong | Measured on the lamp: 240–1,464 B free heap during each TLS session; installs at the 3rd to 7th attempt; OOM and `Exception (29)` restarts that switch the lights off (research, from `fix.md`, `test.md`). The owner plans more variants and wants to avoid the shortage there. |
-| Evidence strength | weak | Strong for the problem, weak for the fix that decides between options. The ESP32's heap margin during a GitHub TLS session and an OTA install, library support on its core, board fit and relay compatibility are all tagged ASSUMPTION. "Roughly ten times the free heap" has no measurement or source. The heap Option B would free is unmeasured too. |
-| Value vs. inaction | strong | Inaction meets no goal and gets worse with every variant feature. Today's lamp stays recoverable (a failed download never replaces the firmware), so there is no urgency for the one lamp, but there is for the variants. |
-| Feasibility / appetite | adequate | Option C fits a medium appetite (a few weeks). The contracts carry the core logic and 511 tests over; about 1,860 adapter lines are rewritten. The size is low to medium confidence: nothing has been measured on an ESP32. |
-| Strategic fit | strong | Principle I's abstraction was made for exactly this; Principle III asks for a working OTA path on every release. It needs a MINOR amendment of Principle VIII, which names the ESP8266's limits. |
-| Risk posture | adequate | The major risks are named, with mitigations sketched: WiFiManager workarounds, lights off from power-on (spec 004 FR-010), ESP8266 lamp fetching an ESP32 image, board fit, settings re-entry. None is mitigated by evidence yet; the concept's own proof is the mitigation. |
+| Problem validity | strong | Measured on the lamp: 240–1,464 B free heap during TLS, installs at the 3rd to 7th attempt, 2 crash restarts in 21 checks (`fix.md`, `test.md`); the planned variants add load to that margin (owner, research: Users & Demand). |
+| Evidence strength | adequate | Strong for the problem and, since the proof, for the fix's memory and OTA claims on a classic ESP32 (on-device, 2026-12-28/29: 21/21 checks, 12/12 installs at the first attempt, ≥ 130,832 B free during TLS, old image kept after 3 interrupted installs). Not stronger, because it was a test sketch, not the lamp firmware; one chip family only (the planned second-family comparison wasn't run); a reset, not a real power cut; no relay-pin check at boot. |
+| Value vs. inaction | strong | Inaction keeps the retries and the crash-induced light changes, and each variant shrinks the margin further (problem.md: Cost of Inaction). The proof shows about 90× the lamp's TLS margin. |
+| Feasibility / appetite | adequate | Medium appetite (a few weeks). Core logic and its 511 native tests carry over; about 1,860 lines of adapters are rewritten; the ESP32 core follows GitHub's redirects natively. The flash layout needs choosing: the test sketch alone fills 79.4 % of a default app slot. |
+| Strategic fit | strong | Uses the contract layer of Principle I as intended; meets Principle III's reliable unattended OTA; Principle VIII's ESP8266 limits need a MINOR amendment, which belongs to the change. |
+| Risk posture | adequate | Key risks are identified, with mitigations named but not yet shown: the partition layout can only be set by USB (choose it before the first flash), WiFiManager's workarounds may differ on the ESP32, the relay pin's level at boot, the one ESP8266 lamp must be rebuilt before the first ESP32 release, and a real power cut during a flash write is untested. |
 
 ## Verdict & Rationale
 
-**Needs-clarification**, one step short of go. The problem is real, measured and worth solving
-(problem validity, value: strong), and Option C fits the project's architecture and constitution.
-But the decision between Option C (new board) and Option B (save memory on the ESP8266) rests on
-claims nobody has measured. How much heap does an ESP32-class board keep during a real GitHub
-TLS download and OTA install? Does the board fit the bottle and drive the relay with the lights
-off from power-on? The gate requires evidence strength of adequate or better for a go, so the
-honest call is to get that evidence first. It is cheap: the concept's two-day proof is exactly
-the missing research. If the proof confirms a clear margin, nothing else in the scorecard stands
-in the way of a go.
+**Go.** The earlier verdict was blocked only on the unmeasured memory margin of a new board.
+That is now measured on the device: during secure connections and full OTA installs from a
+GitHub release, the classic ESP32 keeps over 130 KB free, compared with the lamp's 240–1,464 B.
+Every check and install worked, and an interrupted install left the old firmware running. With
+problem validity and value strong and evidence adequate, Option C meets the gate. The remaining
+unknowns concern how the port is done, not whether it is worth doing, so they belong in the
+spec: which ESP32-family board, its flash layout, its relay pin and the setup portal's behavior.
+
+The concept planned a comparison of two chip families. Only the ESP32 was measured. It cleared
+the bar by a wide margin, and the D1 mini form factor (the relay shield plugs straight in)
+already favored the ESP32 family. So the go is for **the ESP32 family**, and the Pico 2 W
+comparison is dropped as unnecessary. If the owner still wants that comparison, it can run
+before the spec's board choice without reopening this decision.
 
 ## If needs-clarification
 
-- **Blocking questions**:
-  - [NEEDS CLARIFICATION: Measured on a bare ESP32-class board: the lowest free heap during a TLS
-    session to `github.com` and the download host, and during a full OTA install of an image the
-    size of `0.8.0` from GitHub Releases. Is it well above the 3–4 KB target, with room for the
-    variants?]
-  - [NEEDS CLARIFICATION: Which board (classic ESP32, ESP32-C3, ESP32-S3)? Does it fit the
-    bottle, drive the existing relay module (logic level) and hold the relay off from power-on,
-    with its boot-time pin levels known?]
-  - [NEEDS CLARIFICATION: Does the owner have such a board at hand, or does one need to be
-    bought for the proof?]
-- **Not blocking, carry into the spec**: whether others will run the lamps; the variants'
-  extras and pin needs; the first-attempt target N and its test conditions; the headroom
-  target; certificate validation (out of scope by the concept); the WiFiManager workarounds on
-  the ESP32 core.
-- **Revisit stage**: research. Record the proof's measurements and the board facts in
-  `research.md` (with datasheet sources where they can be fetched or supplied), then re-run
-  `/speckit-assess-decide slug=platform-change`. If the proof shows no clear margin, revisit
-  shape and weigh Option B again.
+- Not applicable.
 
 ## If go — Handoff to `/speckit-specify`
 
-Not applicable yet. The expected handoff after a positive proof, for reference only:
-
-- **Problem**: too little heap during TLS for reliable unattended OTA, on today's lamp and the
-  planned variants.
-- **Chosen approach**: Option C, move to an ESP32-class board; retire the ESP8266 build; rebuild
-  the one lamp before the first ESP32 release.
-- **In scope / out of scope**: as in `concept.md` (behavior, endpoints, HA interface, release
-  host and versioning unchanged; certificate validation, variant features and Option B's savings
-  out).
-- **Success metrics**: as in `problem.md` (first-attempt installs, zero crashes, TLS heap margin,
-  headroom for variants, no stalled handshakes).
-- **Carried-forward open questions**: the non-blocking list above.
+- **Problem**: During TLS sessions to GitHub the ESP8266 lamp has under 1.6 KB of heap to spare,
+  so OTA installs need several attempts and crashes restart the lamp with its lights off; the
+  planned lamp variants must not inherit that shortage.
+- **Chosen approach**: Option C. Move the lamp firmware to an ESP32-family board. Keep the core
+  logic and contracts, rewrite the adapters (`lib/Esp8266*`, `lib/Hal/Esp8266Hal.h`,
+  `lib/LightWebServer/`), switch the PlatformIO environments and the release build, and rebuild
+  the one lamp by USB. Retire the ESP8266 build.
+- **In scope**:
+  - choosing the board: a D1-mini-form ESP32 ("ESP32 D1 mini", Lolin C3/S3 Mini) that takes
+    the existing relay shield, or the DevKit with three wires;
+  - the relay GPIO, quiet at boot;
+  - a partition layout with room for the full firmware plus growth, fixed before the first
+    flash;
+  - adapters for Wi-Fi and the setup portal, settings storage, the restart marker, TLS, the
+    OTA installer, the web server and mDNS;
+  - deciding whether `lib/HttpRedirect/` is still needed;
+  - CI and release assets;
+  - a MINOR constitution amendment of Principle VIII;
+  - updates to CLAUDE.md, the README and `docs/hardware.md`;
+  - re-running the on-device checks of specs 002–005 on the new board;
+  - the order of the rebuild and the first ESP32 release, so the ESP8266 lamp never sees an
+    ESP32 image.
+- **Out of scope**:
+  - the variants' features;
+  - any change to behavior, endpoints or the HA interface;
+  - the release host;
+  - certificate validation (a separate spec);
+  - Matter or Thread;
+  - keeping an ESP8266 build;
+  - core restructuring beyond what the adapters need;
+  - Options B and D.
+- **Success metrics**:
+  - OTA installs at the first attempt, N of N, on the lamp firmware;
+  - 0 crashes or restarts during checks and installs;
+  - lowest free heap during TLS well above 3–4 KB (the proof: about 130 KB);
+  - free heap and flash left for the variants;
+  - 0 stalled TLS handshakes;
+  - lights off from power-on (spec 004 FR-010).
+- **Carried-forward open questions**:
+  - [NEEDS CLARIFICATION: Which board: a D1-mini-form ESP32 with the shield plugged in, or the
+    DevKit with wires? And which chip: classic ESP32, C3 or S3?]
+  - [NEEDS CLARIFICATION: The partition layout and the flash reserve for the variants.]
+  - [NEEDS CLARIFICATION: The first-attempt target N and its test conditions.]
+  - [NEEDS CLARIFICATION: The headroom target after a variant's features are added.]
+  - [NEEDS CLARIFICATION: Do the WiFiManager 2.0.17 workarounds (spec 004 R1, R3, R6) still
+    apply on the ESP32 core, or in what form?]
+  - [NEEDS CLARIFICATION: Should a real power cut during a flash write be tested, beyond the
+    EN-reset test?]
+  - [NEEDS CLARIFICATION: Will anyone other than the owner run the lamps?]
+  - The relay pin's level at boot is checked per board, with no relay load, under the agreed
+    mains rule.
+  - Wi-Fi and broker settings are entered again once on the rebuilt lamp.
+  - The throwaway repository `TobiU94/ota-proof-esp32` can be deleted once the spec no longer
+    needs it.
